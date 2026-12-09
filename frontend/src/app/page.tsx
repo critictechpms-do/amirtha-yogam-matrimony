@@ -38,6 +38,12 @@ interface PlanItem {
   validity_days: number;
 }
 
+// GitHub Pages serves this project from /amirtha-yogam-matrimony/.
+// Keep local development image paths unchanged.
+const imageBasePath =
+  process.env.NEXT_PUBLIC_IMAGE_BASE_PATH ??
+  (process.env.NODE_ENV === "production" ? "/amirtha-yogam-matrimony" : "");
+
 const FALLBACK_PLANS: PlanItem[] = [
   { id: 1, name: "Free Registration", price_inr: 0, profile_view_limit: 0, validity_days: 365 },
   { id: 2, name: "Amirtha Basic", price_inr: 500, profile_view_limit: 10, validity_days: 90 },
@@ -261,7 +267,7 @@ export default function HomePage() {
       {/* 1. GRAND KALYANA MANDAPAM HERO (TAMIL HERITAGE GATEWAY) */}
       <section className="relative royal-hero-bg border-b-2 border-gold/50 overflow-hidden">
         <div className="pointer-events-none absolute inset-0 opacity-[0.11]" aria-hidden="true">
-          <img src="/images/heritage-2.jpg" alt="" className="w-full h-full object-cover" />
+          <img src={`${imageBasePath}/images/heritage-2.jpg`} alt="" className="w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-r from-ivory via-ivory/90 to-ivory/75" />
         </div>
 
@@ -391,7 +397,7 @@ export default function HomePage() {
               </div>
 
               <div className="hidden sm:block absolute -left-8 top-12 z-20 w-32 rounded-2xl overflow-hidden border-2 border-white shadow-xl bg-white float-reverse">
-                <img src="/images/heritage-3.jpg" alt="Kanjeevaram Silk and Mallipoo Jasmine" className="w-full h-24 object-cover" />
+                <img src={`${imageBasePath}/images/heritage-3.jpg`} alt="Kanjeevaram Silk and Mallipoo Jasmine" className="w-full h-24 object-cover" />
                 <div className="p-2 text-center bg-gradient-to-r from-gold-light/80 to-white">
                   <div className="text-[10px] font-bold text-burgundy">காஞ்சிப் பட்டு &amp; மல்லி</div>
                   <div className="text-[9px] text-stone-500">Kanjeevaram Heritage</div>
@@ -399,7 +405,7 @@ export default function HomePage() {
               </div>
 
               <div className="hidden sm:block absolute -right-8 top-28 z-20 w-32 rounded-2xl overflow-hidden border-2 border-white shadow-xl bg-white float-slow">
-                <img src="/images/heritage-4.jpg" alt="Brass Kuthuvilakku and Lotus Uruli" className="w-full h-24 object-cover" />
+                <img src={`${imageBasePath}/images/heritage-4.jpg`} alt="Brass Kuthuvilakku and Lotus Uruli" className="w-full h-24 object-cover" />
                 <div className="p-2 text-center bg-gradient-to-r from-white to-gold-light/80">
                   <div className="text-[10px] font-bold text-burgundy">குத்துவிளக்கு &amp; தாமரை</div>
                   <div className="text-[9px] text-stone-500">Auspicious Blessings</div>
@@ -407,7 +413,7 @@ export default function HomePage() {
               </div>
 
               <div className="relative arch-frame overflow-hidden shadow-2xl border-4 border-white bg-burgundy-dark">
-                <img src="/images/heritage-5.jpg" alt="Amirtha Yogam South Indian Matrimony" className="w-full h-[420px] sm:h-[440px] object-cover arch-breathe" />
+                <img src={`${imageBasePath}/images/heritage-5.jpg`} alt="Amirtha Yogam South Indian Matrimony" className="w-full h-[420px] sm:h-[440px] object-cover arch-breathe" />
                 <div className="absolute inset-0 bg-gradient-to-t from-charcoal/80 via-transparent to-transparent pointer-events-none" />
 
                 <div className="hidden sm:flex absolute top-8 left-1/2 -translate-x-1/2 whitespace-nowrap items-center gap-2 px-4 py-1.5 rounded-full bg-charcoal/80 backdrop-blur-md text-white text-xs border border-gold/55 shadow-lg">
@@ -683,7 +689,7 @@ export default function HomePage() {
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
           <div className="md:col-span-7 bento-card luxury-card rounded-3xl relative overflow-hidden border-2 border-gold/55 shadow-xl min-h-[320px] flex flex-col justify-end text-white">
-            <img src="/images/heritage-2.jpg" alt="Traditional Chettinad Courtyard Mandapam" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 hover:scale-105" />
+            <img src={`${imageBasePath}/images/heritage-2.jpg`} alt="Traditional Chettinad Courtyard Mandapam" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 hover:scale-105" />
             <div className="absolute inset-0 bg-gradient-to-t from-charcoal/95 via-burgundy-dark/65 to-transparent" />
             <div className="relative p-7 sm:p-9 space-y-3">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur border border-gold/50 text-amber-200 text-xs font-semibold">
@@ -708,8 +714,8 @@ export default function HomePage() {
 
           <div className="md:col-span-5 bento-card luxury-card rounded-3xl bg-white border border-gold/45 shadow-md overflow-hidden flex flex-col">
             <div className="grid grid-cols-2 h-44 gap-1 bg-gold/20">
-              <img src="/images/heritage-3.jpg" alt="Kanjeevaram Silk and Jasmine" className="w-full h-full object-cover" />
-              <img src="/images/heritage-4.jpg" alt="Kuthuvilakku Brass Lamp" className="w-full h-full object-cover" />
+              <img src={`${imageBasePath}/images/heritage-3.jpg`} alt="Kanjeevaram Silk and Jasmine" className="w-full h-full object-cover" />
+              <img src={`${imageBasePath}/images/heritage-4.jpg`} alt="Kuthuvilakku Brass Lamp" className="w-full h-full object-cover" />
             </div>
             <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between">
               <div>
@@ -801,7 +807,7 @@ export default function HomePage() {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-16">
         <div className="bg-white rounded-3xl border border-gold/45 shadow-md overflow-hidden grid lg:grid-cols-12 items-stretch">
           <div className="lg:col-span-5 relative min-h-[280px]">
-            <img src="/images/heritage-6.jpg" alt="Amirtha Yogam Chennai Family Guidance" className="w-full h-full object-cover" />
+            <img src={`${imageBasePath}/images/heritage-6.jpg`} alt="Amirtha Yogam Chennai Family Guidance" className="w-full h-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-t from-charcoal/75 via-transparent to-transparent" />
             <div className="absolute bottom-5 left-5 right-5 text-white">
               <div className="text-[11px] font-bold uppercase tracking-widest text-amber-300">Aminjikarai · Chennai</div>
