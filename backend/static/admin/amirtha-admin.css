@@ -1,0 +1,244 @@
+
+/* ==========================================
+   AMIRTHA YOGAM - ADMIN THEME
+   Ivory | Burgundy | Gold
+========================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
+
+:root {
+    --ay-ivory: #FBF9F6;
+    --ay-white: #FFFFFF;
+    --ay-burgundy: #7A1C24;
+    --ay-deep: #5B131A;
+    --ay-gold: #B88A36;
+    --ay-gold-light: #D4AF37;
+    --ay-charcoal: #1A1A1D;
+    --ay-muted: #806C5A;
+    --ay-border: #E9DCC8;
+}
+
+/* GLOBAL */
+
+html,
+body {
+    font-family: 'Inter', 'Noto Sans Tamil', sans-serif !important;
+    background-color: var(--ay-ivory) !important;
+    color: var(--ay-charcoal);
+}
+
+h1,
+h2,
+h3 {
+    font-family: 'Playfair Display', Georgia, serif !important;
+}
+
+/* MAIN BACKGROUND */
+
+#content,
+main {
+    background-color: var(--ay-ivory) !important;
+}
+
+/* HEADER */
+
+header {
+    background-color: var(--ay-white) !important;
+    border-bottom: 1px solid var(--ay-border) !important;
+}
+
+header h1,
+header a {
+    color: var(--ay-burgundy) !important;
+}
+
+/* SIDEBAR */
+
+aside {
+    background-color: var(--ay-white) !important;
+    border-right: 1px solid var(--ay-border) !important;
+}
+
+/* BRANDING */
+
+#branding,
+#site-name {
+    color: var(--ay-burgundy) !important;
+    font-family: 'Playfair Display', Georgia, serif !important;
+    font-weight: 700;
+}
+
+/* LINKS */
+
+a {
+    transition: color 0.2s ease, background 0.2s ease;
+}
+
+a:hover {
+    color: var(--ay-gold) !important;
+}
+
+/* DASHBOARD LAYOUT */
+/* DASHBOARD LAYOUT */
+
+.grid,
+.grid.grid-cols-1,
+#content .grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 16px !important;
+    width: 100%;
+}
+
+.grid > div {
+    min-width: 0;
+}
+
+@media (max-width: 1024px) {
+    .grid,
+    .grid.grid-cols-1,
+    #content .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .grid,
+    .grid.grid-cols-1,
+    #content .grid {
+        grid-template-columns: 1fr !important;
+    }
+}
+/* DASHBOARD SECTIONS */
+
+main section {
+    margin-bottom: 28px;
+}
+
+main section h2 {
+    color: var(--ay-burgundy) !important;
+    margin-bottom: 16px;
+}
+
+/* DASHBOARD CARDS */
+
+main .rounded-xl {
+    background-color: var(--ay-white);
+    border: 1px solid var(--ay-border);
+    border-radius: 12px !important;
+    box-shadow: 0 5px 20px rgba(91, 19, 26, 0.045) !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+main .rounded-xl:hover {
+    box-shadow: 0 8px 24px rgba(91, 19, 26, 0.09) !important;
+}
+
+/* BORDERS */
+
+.border,
+[class*="border-gray"] {
+    border-color: var(--ay-border) !important;
+}
+
+/* PRIMARY BUTTONS */
+
+button[type="submit"],
+input[type="submit"],
+button.bg-primary-600,
+a.bg-primary-600 {
+    background-color: var(--ay-burgundy) !important;
+    border-color: var(--ay-gold) !important;
+    border-radius: 8px !important;
+    color: white !important;
+    font-weight: 600;
+}
+
+button[type="submit"]:hover,
+input[type="submit"]:hover {
+    background-color: var(--ay-deep) !important;
+}
+
+/* INPUT FIELDS */
+
+input,
+select,
+textarea {
+    border-radius: 7px !important;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+    border-color: var(--ay-gold) !important;
+    outline-color: var(--ay-gold) !important;
+}
+
+/* TABLES */
+
+table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+thead th {
+    background-color: #F4EDE2 !important;
+    color: var(--ay-burgundy) !important;
+    font-weight: 600 !important;
+}
+
+tbody tr:hover {
+    background-color: #FBF6EC !important;
+}
+
+th,
+td {
+    padding: 14px !important;
+}
+
+/* STATUS AND BADGES */
+
+[class*="bg-green"] {
+    border-radius: 20px;
+}
+
+[class*="bg-red"] {
+    border-radius: 20px;
+}
+
+/* SCROLLBAR */
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+    background-color: #D8C5A5;
+    border-radius: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background-color: var(--ay-ivory);
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 1024px) {
+    main .grid,
+    main .grid.grid-cols-1 {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 640px) {
+    main .grid,
+    main .grid.grid-cols-1 {
+        grid-template-columns: 1fr !important;
+    }
+
+    main {
+        padding: 12px !important;
+    }
+}

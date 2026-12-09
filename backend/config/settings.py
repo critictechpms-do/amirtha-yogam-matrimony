@@ -5,6 +5,7 @@ from pathlib import Path
 
 import dj_database_url
 from dotenv import load_dotenv
+from django.templatetags.static import static
 
 
 # --------------------------------------------------
@@ -38,6 +39,8 @@ ALLOWED_HOSTS = [
 # --------------------------------------------------
 
 INSTALLED_APPS = [
+    "unfold",
+
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -76,6 +79,36 @@ AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
+
+
+# --------------------------------------------------
+# DJANGO UNFOLD - AMIRTHA YOGAM ADMIN
+# --------------------------------------------------
+
+UNFOLD = {
+    "SITE_TITLE": "Amirtha Yogam",
+    "SITE_HEADER": "Amirtha Yogam",
+    "SITE_SUBHEADER": "Matrimony Administration Portal",
+    "SITE_SYMBOL": "favorite",
+    "SITE_URL": "https://amirthayogam.com",
+
+    "SHOW_HISTORY": True,
+    "SHOW_VIEW_ON_SITE": True,
+
+    "BORDER_RADIUS": "12px",
+    "THEME": "light",
+
+    "STYLES": [
+        lambda request: static("admin/amirtha-admin.css"),
+    ],
+
+    "DASHBOARD_CALLBACK": "config.dashboard.dashboard_callback",
+
+    "SIDEBAR": {
+        "show_search": True,
+        "show_all_applications": True,
+    },
+}
 
 
 # --------------------------------------------------
@@ -161,7 +194,6 @@ SIMPLE_JWT = {
 
 # --------------------------------------------------
 # CACHE CONFIGURATION
-# Used by OTP verification
 # --------------------------------------------------
 
 CACHES = {
@@ -227,6 +259,10 @@ if DEBUG:
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+STATICFILES_DIRS = [
+    BASE_DIR / "static",
+]
 
 STORAGES = {
     "default": {
@@ -331,7 +367,9 @@ TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
 
-        "DIRS": [],
+        "DIRS": [
+            BASE_DIR / "templates",
+        ],
 
         "APP_DIRS": True,
 

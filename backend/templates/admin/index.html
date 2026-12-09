@@ -1,0 +1,335 @@
+
+{% extends "admin/base.html" %}
+{% load i18n %}
+
+{% block content %}
+
+<div class="space-y-8">
+
+    <!-- Dashboard Heading -->
+    <div class="rounded-xl p-6 shadow-sm"
+         style="background:#FBF9F6; border:1px solid #E9E1D5;">
+        <p class="text-sm font-semibold uppercase tracking-widest"
+           style="color:#B88A36;">
+            AMIRTHA YOGAM
+        </p>
+        <h1 class="text-3xl font-bold mt-2"
+            style="color:#1A1A1D;">
+            Matrimony Dashboard
+        </h1>
+        <p class="mt-2 text-sm" style="color:#716B65;">
+            Welcome to your matrimony administration portal.
+            Monitor members, profiles and subscriptions.
+        </p>
+    </div>
+
+    <!-- User Statistics -->
+    <section>
+        <h2 class="text-lg font-bold mb-4" style="color:#7A1C24;">
+            Member Overview
+        </h2>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+
+            <div class="rounded-xl p-5 shadow-sm"
+                 style="background:#FFFFFF; border:1px solid #E9E1D5;">
+                <p class="text-sm text-gray-500">Total Members</p>
+                <p class="text-3xl font-bold mt-2" style="color:#7A1C24;">
+                    {{ total_users|default:0 }}
+                </p>
+            </div>
+
+            <div class="rounded-xl p-5 shadow-sm"
+                 style="background:#FFFFFF; border:1px solid #E9E1D5;">
+                <p class="text-sm text-gray-500">Bride Members</p>
+                <p class="text-3xl font-bold mt-2" style="color:#7A1C24;">
+                    {{ bride_users|default:0 }}
+                </p>
+            </div>
+
+            <div class="rounded-xl p-5 shadow-sm"
+                 style="background:#FFFFFF; border:1px solid #E9E1D5;">
+                <p class="text-sm text-gray-500">Groom Members</p>
+                <p class="text-3xl font-bold mt-2" style="color:#7A1C24;">
+                    {{ groom_users|default:0 }}
+                </p>
+            </div>
+
+            <div class="rounded-xl p-5 shadow-sm"
+                 style="background:#FFFFFF; border:1px solid #E9E1D5;">
+                <p class="text-sm text-gray-500">Mobile Verified</p>
+                <p class="text-3xl font-bold mt-2" style="color:#B88A36;">
+                    {{ verified_mobile_users|default:0 }}
+                </p>
+            </div>
+
+        </div>
+    </section>
+
+    <!-- Profile Statistics -->
+    <section>
+        <h2 class="text-lg font-bold mb-4" style="color:#7A1C24;">
+            Profile Management
+        </h2>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+
+            <div class="rounded-xl p-5 shadow-sm"
+                 style="background:#FFFFFF; border:1px solid #E9E1D5;">
+                <p class="text-sm text-gray-500">Total Profiles</p>
+                <p class="text-3xl font-bold mt-2" style="color:#1A1A1D;">
+                    {{ total_profiles|default:0 }}
+                </p>
+            </div>
+
+            <div class="rounded-xl p-5 shadow-sm"
+                 style="background:#FFFFFF; border:1px solid #F0D9A8;">
+                <p class="text-sm text-gray-500">Pending Approval</p>
+                <p class="text-3xl font-bold mt-2" style="color:#B88A36;">
+                    {{ pending_profiles|default:0 }}
+                </p>
+            </div>
+
+            <div class="rounded-xl p-5 shadow-sm"
+                 style="background:#FFFFFF; border:1px solid #CFE8D5;">
+                <p class="text-sm text-gray-500">Approved Profiles</p>
+                <p class="text-3xl font-bold mt-2" style="color:#24834A;">
+                    {{ approved_profiles|default:0 }}
+                </p>
+            </div>
+
+            <div class="rounded-xl p-5 shadow-sm"
+                 style="background:#FFFFFF; border:1px solid #E9E1D5;">
+                <p class="text-sm text-gray-500">Verified Profiles</p>
+                <p class="text-3xl font-bold mt-2" style="color:#7A1C24;">
+                    {{ verified_profiles|default:0 }}
+                </p>
+            </div>
+
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+
+            <div class="rounded-xl p-4"
+                 style="background:#FFFFFF; border:1px solid #E9E1D5;">
+                <p class="text-sm text-gray-500">Rejected Profiles</p>
+                <p class="text-2xl font-bold mt-1" style="color:#B42318;">
+                    {{ rejected_profiles|default:0 }}
+                </p>
+            </div>
+
+            <div class="rounded-xl p-4"
+                 style="background:#FFFFFF; border:1px solid #E9E1D5;">
+                <p class="text-sm text-gray-500">Suspended Profiles</p>
+                <p class="text-2xl font-bold mt-1" style="color:#716B65;">
+                    {{ suspended_profiles|default:0 }}
+                </p>
+            </div>
+
+            <div class="rounded-xl p-4"
+                 style="background:#FFFFFF; border:1px solid #F0D9A8;">
+                <p class="text-sm text-gray-500">Photos Awaiting Review</p>
+                <p class="text-2xl font-bold mt-1" style="color:#B88A36;">
+                    {{ pending_photos|default:0 }}
+                </p>
+            </div>
+
+        </div>
+    </section>
+
+    <!-- Subscription Statistics -->
+    <section>
+        <h2 class="text-lg font-bold mb-4" style="color:#7A1C24;">
+            Subscription Overview
+        </h2>
+
+        <div class="rounded-xl p-5 shadow-sm"
+             style="background:#FFFFFF; border:1px solid #E9E1D5;">
+            <p class="text-sm text-gray-500">Active Subscriptions</p>
+            <p class="text-3xl font-bold mt-2" style="color:#B88A36;">
+                {{ active_subscriptions|default:0 }}
+            </p>
+        </div>
+    </section>
+
+    <!-- QUICK ACTIONS -->
+    <section>
+        <h2 class="text-lg font-bold mb-4" style="color:#7A1C24;">
+            Quick Actions
+        </h2>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+
+            {% for action in quick_actions %}
+            <a href="{{ action.url }}"
+               class="quick-action-card block rounded-xl p-5 shadow-sm"
+               style="
+                   background:#FFFFFF;
+                   border:1px solid #E9E1D5;
+                   text-decoration:none;
+               ">
+
+                <div class="flex items-center justify-between gap-3">
+                    <h3 class="font-bold text-base"
+                        style="color:#7A1C24;">
+                        {{ action.title }}
+                    </h3>
+
+                    {% if action.count is not None %}
+                    <span class="rounded-full px-3 py-1 text-sm font-bold"
+                          style="
+                              background:#F7EFE2;
+                              color:#7A1C24;
+                          ">
+                        {{ action.count }}
+                    </span>
+                    {% endif %}
+                </div>
+
+                <p class="text-sm mt-3"
+                   style="color:#716B65;">
+                    {{ action.description }}
+                </p>
+
+                <p class="text-sm font-semibold mt-4"
+                   style="color:#B88A36;">
+                    Open section →
+                </p>
+
+            </a>
+            {% empty %}
+            <p class="text-sm" style="color:#716B65;">
+                No quick actions available.
+            </p>
+            {% endfor %}
+
+        </div>
+    </section>
+
+    <!-- Recent Members -->
+    <section>
+        <h2 class="text-lg font-bold mb-4" style="color:#7A1C24;">
+            Recently Registered Members
+        </h2>
+
+        <div class="overflow-x-auto rounded-xl"
+             style="background:#FFFFFF; border:1px solid #E9E1D5;">
+            <table class="w-full text-sm text-left">
+                <thead style="background:#FBF9F6;">
+                    <tr>
+                        <th class="p-4">Email</th>
+                        <th class="p-4">First Name</th>
+                        <th class="p-4">Registered</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for member in recent_users %}
+                    <tr style="border-top:1px solid #F0EBE4;">
+                        <td class="p-4">{{ member.email }}</td>
+                        <td class="p-4">{{ member.first_name|default:"—" }}</td>
+                        <td class="p-4">{{ member.date_joined|date:"d M Y" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="3" class="p-4 text-center text-gray-500">
+                            No members registered yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Recent Profiles -->
+    <section>
+        <h2 class="text-lg font-bold mb-4" style="color:#7A1C24;">
+            Recently Created Profiles
+        </h2>
+
+        <div class="overflow-x-auto rounded-xl"
+             style="background:#FFFFFF; border:1px solid #E9E1D5;">
+            <table class="w-full text-sm text-left">
+                <thead style="background:#FBF9F6;">
+                    <tr>
+                        <th class="p-4">Profile Code</th>
+                        <th class="p-4">Name</th>
+                        <th class="p-4">Location</th>
+                        <th class="p-4">Status</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for profile in recent_profiles %}
+                    <tr style="border-top:1px solid #F0EBE4;">
+                        <td class="p-4">{{ profile.profile_code }}</td>
+                        <td class="p-4">{{ profile.display_name }}</td>
+                        <td class="p-4">{{ profile.location }}</td>
+                        <td class="p-4">{{ profile.status }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="p-4 text-center text-gray-500">
+                            No profiles available yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Recent Enquiries -->
+    <section>
+        <h2 class="text-lg font-bold mb-4" style="color:#7A1C24;">
+            Recent Enquiries
+        </h2>
+
+        <div class="overflow-x-auto rounded-xl"
+             style="background:#FFFFFF; border:1px solid #E9E1D5;">
+            <table class="w-full text-sm text-left">
+                <thead style="background:#FBF9F6;">
+                    <tr>
+                        <th class="p-4">Name</th>
+                        <th class="p-4">Subject</th>
+                        <th class="p-4">Status</th>
+                        <th class="p-4">Date</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for enquiry in recent_enquiries %}
+                    <tr style="border-top:1px solid #F0EBE4;">
+                        <td class="p-4">{{ enquiry.name }}</td>
+                        <td class="p-4">{{ enquiry.subject }}</td>
+                        <td class="p-4">{{ enquiry.status }}</td>
+                        <td class="p-4">{{ enquiry.created_at|date:"d M Y" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="p-4 text-center text-gray-500">
+                            No enquiries available yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+</div>
+
+<style>
+    .quick-action-card {
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .quick-action-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 8px 22px rgba(91, 19, 26, 0.10);
+        border-color: #B88A36 !important;
+    }
+</style>
+
+{% endblock %}

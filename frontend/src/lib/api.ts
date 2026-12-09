@@ -1,3 +1,4 @@
+
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL ||
   (typeof window !== "undefined" &&
@@ -23,61 +24,139 @@ export function clearTokens() {
   localStorage.removeItem("ay_refresh_token");
 }
 
+export function logoutUser() {
+  clearTokens();
+}
+
 async function tryRefreshToken(): Promise<string | null> {
   if (typeof window === "undefined") return null;
+
   const refresh = localStorage.getItem("ay_refresh_token");
   if (!refresh) return null;
+
   try {
     const res = await fetch(`${API_BASE}/auth/refresh/`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh }),
     });
+
     if (!res.ok) {
       clearTokens();
       return null;
     }
+
     const data = (await res.json()) as { access?: string };
+
     if (data.access) {
       setTokens(data.access);
       return data.access;
     }
   } catch {}
+
   return null;
 }
 
-export async function apiRequest<T>(path: string, options: RequestInit = {}, _retried = false): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  _retried = false
+): Promise<T> {
   const token = getAccessToken();
+
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...((options.headers as Record<string, string>) || {}),
   };
+
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+  });
+
   if (res.status === 401 && !_retried && !path.startsWith("/auth/")) {
     const refreshed = await tryRefreshToken();
+
     if (refreshed) {
       return apiRequest<T>(path, options, true);
     }
   }
+
   if (!res.ok) {
     const text = await res.text();
     let msg = text;
+
     try {
       const parsed = JSON.parse(text);
-      msg = parsed.detail || text;
+      msg = parsed.detail || parsed.error || text;
     } catch {}
+
     throw new Error(msg || `Request failed (${res.status})`);
   }
+
   return res.json();
 }
 
-export async function registerUser(payload: Record<string, unknown>) {
-  return apiRequest<{ id: number; email: string; otp_sent: boolean }>("/auth/register/", {
-    method: "POST",
-    body: JSON.stringify(payload),
+// Authentication
+
+export async function registerUser(
+  payload: Record<string, unknown> & { photo: File }
+) {
+  if (!payload.photo) {
+    throw new Error("Please select a primary profile photo.");
+  }
+
+  if (!(payload.photo instanceof File)) {
+    throw new Error("Please select a valid profile photo.");
+  }
+
+  if (payload.photo.size > 5 * 1024 * 1024) {
+    throw new Error("Primary photo must be smaller than 5 MB.");
+  }
+
+  if (
+    !["image/jpeg", "image/png", "image/webp"].includes(payload.photo.type)
+  ) {
+    throw new Error("Only JPG, PNG and WEBP photos are allowed.");
+  }
+
+  const formData = new FormData();
+
+  Object.entries(payload).forEach(([key, value]) => {
+    if (value === undefined || value === null) return;
+
+    if (value instanceof File) {
+      formData.append(key, value);
+    } else {
+      formData.append(key, String(value));
+    }
   });
+
+  const res = await fetch(`${API_BASE}/auth/register/`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    let message = text;
+
+    try {
+      const parsed = JSON.parse(text);
+      message = parsed.detail || parsed.error || text;
+    } catch {}
+
+    throw new Error(message || `Registration failed (${res.status})`);
+  }
+
+  return res.json() as Promise<{
+    id: number;
+    email: string;
+    otp_sent: boolean;
+    detail: string;
+  }>;
 }
 
 export async function verifyOtp(mobile_number: string, otp: string) {
@@ -88,10 +167,14 @@ export async function verifyOtp(mobile_number: string, otp: string) {
 }
 
 export async function loginUser(email: string, password: string) {
-  const data = await apiRequest<{ access: string; refresh: string }>("/auth/login/", {
+  const data = await apiRequest<{
+    access: string;
+    refresh: string;
+  }>("/auth/login/", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
+
   setTokens(data.access, data.refresh);
   return data;
 }
@@ -108,11 +191,25 @@ export async function getMe() {
   }>("/auth/me/");
 }
 
-export async function socialLogin(provider: "google" | "facebook", accessToken: string) {
-  return apiRequest<{ access?: string; refresh?: string }>(`/auth/${provider}/`, {
-    method: "POST",
-    body: JSON.stringify({ access_token: accessToken }),
-  });
+export async function socialLogin(
+  provider: "google" | "facebook",
+  accessToken: string
+) {
+  return apiRequest<{ access?: string; refresh?: string }>(
+    `/auth/${provider}/`,
+    {
+      method: "POST",
+      body: JSON.stringify({ access_token: accessToken }),
+    }
+  );
+}
+
+// Profile interfaces
+
+export interface ProfilePhoto {
+  id: number;
+  image_url: string;
+  is_primary: boolean;
 }
 
 export interface ProfileSummary {
@@ -128,6 +225,8 @@ export interface ProfileSummary {
   community: string;
   is_verified: boolean;
   status: string;
+  primary_photo_url?: string | null;
+  photos?: ProfilePhoto[];
 }
 
 export interface ProfileFull extends ProfileSummary {
@@ -150,57 +249,158 @@ export interface ProfileFull extends ProfileSummary {
   remaining_views?: number | null;
 }
 
-export async function listProfiles(params: Record<string, string> = {}) {
+// Profile listing and management
+
+export async function listProfiles(
+  params: Record<string, string> = {}
+) {
   const qs = new URLSearchParams(params).toString();
-  return apiRequest<{ count: number; results: ProfileSummary[] }>(`/profiles/${qs ? `?${qs}` : ""}`);
+
+  return apiRequest<{
+    count: number;
+    results: ProfileSummary[];
+  }>(`/profiles/${qs ? `?${qs}` : ""}`);
 }
 
-export async function createOrUpdateProfile(payload: Record<string, unknown>) {
-  return apiRequest<{ profile_code: string; status: string }>("/profiles/", {
+export async function createOrUpdateProfile(
+  payload: Record<string, unknown>
+) {
+  return apiRequest<{
+    profile_code: string;
+    status: string;
+  }>("/profiles/", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
+// Upload profile photos
+
+export async function uploadProfilePhotos(files: File[]) {
+  if (!files.length) {
+    throw new Error("Please select at least one photo.");
+  }
+
+  const formData = new FormData();
+
+  files.forEach((file) => {
+    formData.append("photos", file);
+  });
+
+  async function sendUpload(token: string | null) {
+    const headers: Record<string, string> = {};
+
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    return fetch(`${API_BASE}/profiles/photos/upload/`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+  }
+
+  let response = await sendUpload(getAccessToken());
+
+  if (response.status === 401) {
+    const refreshed = await tryRefreshToken();
+
+    if (refreshed) {
+      response = await sendUpload(refreshed);
+    }
+  }
+
+  if (!response.ok) {
+    const text = await response.text();
+    let message = text;
+
+    try {
+      const parsed = JSON.parse(text);
+      message = parsed.detail || parsed.error || text;
+    } catch {}
+
+    throw new Error(message || "Photo upload failed.");
+  }
+
+  return response.json();
+}
+
 export async function getMyProfile() {
-  return apiRequest<{ profile: ProfileFull | null }>("/profiles/me/");
+  return apiRequest<{
+    profile: ProfileFull | null;
+  }>("/profiles/me/");
 }
 
 export async function unlockProfile(profileCode: string) {
   return apiRequest<ProfileFull>(`/profiles/${profileCode}/`);
 }
 
+// Matchmaking
+
 export async function expressInterest(profileCode: string) {
-  return apiRequest<{ profile_code: string; status: string; created: boolean }>(
-    `/matchmaking/interest/${profileCode}/`,
-    { method: "POST" }
-  );
+  return apiRequest<{
+    profile_code: string;
+    status: string;
+    created: boolean;
+  }>(`/matchmaking/interest/${profileCode}/`, {
+    method: "POST",
+  });
 }
 
 export async function listInterests() {
   return apiRequest<{
-    sent: Array<{ profile_code: string; display_name: string; location: string; status: string; created_at: string }>;
-    received: Array<{ id: number; sender_email: string; sender_name: string; status: string; created_at: string }>;
+    sent: Array<{
+      profile_code: string;
+      display_name: string;
+      location: string;
+      status: string;
+      created_at: string;
+    }>;
+    received: Array<{
+      id: number;
+      sender_email: string;
+      sender_name: string;
+      status: string;
+      created_at: string;
+    }>;
   }>("/matchmaking/interests/");
 }
 
-export async function respondInterest(interestId: number, status: "Accepted" | "Declined") {
-  return apiRequest<{ id: number; status: string }>(`/matchmaking/interest/${interestId}/respond/`, {
+export async function respondInterest(
+  interestId: number,
+  status: "Accepted" | "Declined"
+) {
+  return apiRequest<{
+    id: number;
+    status: string;
+  }>(`/matchmaking/interest/${interestId}/respond/`, {
     method: "POST",
     body: JSON.stringify({ status }),
   });
 }
 
 export async function toggleShortlist(profileCode: string) {
-  return apiRequest<{ profile_code: string; shortlisted: boolean }>("/matchmaking/shortlist/", {
+  return apiRequest<{
+    profile_code: string;
+    shortlisted: boolean;
+  }>("/matchmaking/shortlist/", {
     method: "POST",
     body: JSON.stringify({ profile_code: profileCode }),
   });
 }
 
+// Subscriptions and payments
+
 export async function listPlans() {
   return apiRequest<{
-    results: Array<{ id: number; name: string; price_inr: number; profile_view_limit: number; validity_days: number }>;
+    results: Array<{
+      id: number;
+      name: string;
+      price_inr: number;
+      profile_view_limit: number;
+      validity_days: number;
+    }>;
   }>("/subscriptions/plans/");
 }
 
@@ -213,7 +413,14 @@ export async function getMySubscription() {
     remaining_views: number;
     expires_at: string | null;
     unlocked_profile_codes: string[];
-    payments: Array<{ id: number; plan: string; amount_inr: number; razorpay_order_id: string; status: string; created_at: string }>;
+    payments: Array<{
+      id: number;
+      plan: string;
+      amount_inr: number;
+      razorpay_order_id: string;
+      status: string;
+      created_at: string;
+    }>;
   }>("/subscriptions/me/");
 }
 
@@ -236,41 +443,75 @@ export async function verifySubscriptionPayment(payload: {
   razorpay_payment_id?: string;
   razorpay_signature?: string;
 }) {
-  return apiRequest<{ status: string; plan_name: string; remaining_views: number; expires_at: string }>(
-    "/subscriptions/verify-payment/",
-    { method: "POST", body: JSON.stringify(payload) }
-  );
+  return apiRequest<{
+    status: string;
+    plan_name: string;
+    remaining_views: number;
+    expires_at: string;
+  }>("/subscriptions/verify-payment/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
+// Admin
+
 export async function adminListProfiles(status?: string) {
-  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
-  return apiRequest<{ results: ProfileSummary[] }>(`/admin/profiles/${qs}`);
+  const qs = status
+    ? `?status=${encodeURIComponent(status)}`
+    : "";
+
+  return apiRequest<{
+    results: ProfileSummary[];
+  }>(`/admin/profiles/${qs}`);
 }
 
 export async function adminApproveProfile(profileCode: string) {
-  return apiRequest<{ profile_code: string; status: string }>(`/admin/profiles/${profileCode}/approve/`, {
+  return apiRequest<{
+    profile_code: string;
+    status: string;
+  }>(`/admin/profiles/${profileCode}/approve/`, {
     method: "POST",
   });
 }
 
 export async function adminRejectProfile(profileCode: string) {
-  return apiRequest<{ profile_code: string; status: string }>(`/admin/profiles/${profileCode}/reject/`, {
+  return apiRequest<{
+    profile_code: string;
+    status: string;
+  }>(`/admin/profiles/${profileCode}/reject/`, {
     method: "POST",
   });
 }
 
+// Admin audit logs
+
 export async function adminAuditLogs() {
-  return apiRequest<{ results: Array<{ id: number; actor: string; action: string; created_at: string }> }>(
-    "/admin/audit-logs/"
-  );
+  return apiRequest<{
+    results: Array<{
+      id: number;
+      actor: string;
+      action: string;
+      created_at: string;
+    }>;
+  }>("/admin/audit-logs/");
 }
 
-export async function submitEnquiry(payload: { name: string; phone: string; subject: string; message: string }) {
+// Public enquiry submission
+
+export async function submitEnquiry(payload: {
+  name: string;
+  phone: string;
+  subject: string;
+  message: string;
+}) {
   return apiRequest<{ id: number; status: string }>("/admin/enquiries/", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
+
+// Admin enquiry management
 
 export interface AdminEnquiryItem {
   id: number;
@@ -283,5 +524,7 @@ export interface AdminEnquiryItem {
 }
 
 export async function adminListEnquiries() {
-  return apiRequest<{ results: AdminEnquiryItem[] }>("/admin/enquiries/list/");
+  return apiRequest<{ results: AdminEnquiryItem[] }>(
+    "/admin/enquiries/list/"
+  );
 }

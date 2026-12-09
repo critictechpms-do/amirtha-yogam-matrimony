@@ -1,23 +1,73 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   createOrUpdateProfile,
+  uploadProfilePhotos,
   loginUser,
   registerUser,
-  verifyOtp,
+  getAccessToken,
+  getMe,
+  clearTokens,
 } from "@/lib/api";
+
+type Tab = "register" | "login" | "wizard";
 
 export default function RegisterPage() {
   const router = useRouter();
 
-  const [tab, setTab] = useState<"register" | "login" | "wizard">("register");
+  const [tab, setTab] = useState<Tab>("register");
+  const [authChecking, setAuthChecking] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function checkAuthentication() {
+      const requestedTab = new URLSearchParams(
+        window.location.search
+      ).get("tab");
+
+      const token = getAccessToken();
+
+      if (!token) {
+        if (active) setAuthChecking(false);
+        return;
+      }
+
+      try {
+        await getMe();
+
+        if (!active) return;
+
+        setIsAuthenticated(true);
+
+        // Permit an authenticated user to deliberately open the Profile Wizard.
+        if (requestedTab === "wizard") {
+          setTab("wizard");
+        }
+      } catch {
+        // An invalid or expired session should not block registration/login.
+        clearTokens();
+        if (active) setIsAuthenticated(false);
+      } finally {
+        if (active) setAuthChecking(false);
+      }
+    }
+
+    checkAuthentication();
+
+    return () => {
+      active = false;
+    };
+  }, []);
   const [msg, setMsg] = useState("");
-  const [otpPending, setOtpPending] = useState(false);
-  const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
+  const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
+  const [primaryPhoto, setPrimaryPhoto] = useState<File | null>(null);
+  const [registrationSuccess, setRegistrationSuccess] = useState(false);
 
   const [authForm, setAuthForm] = useState({
     full_name: "",
@@ -63,8 +113,14 @@ export default function RegisterPage() {
 
     if (loading) return;
 
+    if (!primaryPhoto) {
+      setMsg("Please upload your primary profile photo.");
+      return;
+    }
+
     setLoading(true);
     setMsg("");
+    setRegistrationSuccess(false);
 
     try {
       await registerUser({
@@ -72,59 +128,16 @@ export default function RegisterPage() {
         email: authForm.email.trim().toLowerCase(),
         full_name: authForm.full_name.trim(),
         mobile_number: authForm.mobile_number.trim(),
+        photo: primaryPhoto,
       });
 
-      setOtpPending(true);
-      setOtp("");
-
-      setMsg(
-        "Account created successfully! Enter the six-digit OTP sent to your mobile number."
-      );
+      setRegistrationSuccess(true);
+      setMsg("Registered successfully!");
     } catch (err) {
       setMsg(
-        err instanceof Error ? err.message : "Registration failed. Please try again."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleVerifyOtp(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    if (loading) return;
-
-    if (!/^\d{6}$/.test(otp)) {
-      setMsg("Please enter a valid six-digit OTP.");
-      return;
-    }
-
-    setLoading(true);
-    setMsg("");
-
-    try {
-      await verifyOtp(authForm.mobile_number.trim(), otp);
-
-      await loginUser(
-        authForm.email.trim().toLowerCase(),
-        authForm.password
-      );
-
-      setWizard((w) => ({
-        ...w,
-        full_name: authForm.full_name,
-        gender: authForm.gender,
-        marital_status: authForm.marital_status,
-      }));
-
-      setOtpPending(false);
-      setTab("wizard");
-      setMsg(
-        "Mobile number verified successfully! Complete your matrimonial profile below."
-      );
-    } catch (err) {
-      setMsg(
-        err instanceof Error ? err.message : "OTP verification failed. Please try again."
+        err instanceof Error
+          ? err.message
+          : "Registration failed. Please try again."
       );
     } finally {
       setLoading(false);
@@ -145,19 +158,23 @@ export default function RegisterPage() {
         authForm.password
       );
 
-      setMsg("Signed in successfully!");
       router.push("/dashboard");
     } catch (err) {
       setMsg(
-        err instanceof Error ? err.message : "Invalid email or password."
+        err instanceof Error
+          ? err.message
+          : "Invalid email or password."
       );
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleSubmitProfile(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function handleSubmitProfile() {
+    if (step !== 4) {
+      setMsg("Please complete all four steps before submitting.");
+      return;
+    }
 
     if (loading) return;
 
@@ -165,49 +182,345 @@ export default function RegisterPage() {
     setMsg("");
 
     try {
+      if (selectedPhotos.length > 5) {
+        throw new Error("You can upload a maximum of 5 photos.");
+      }
+
+      const oversizedPhoto = selectedPhotos.find(
+        (file) => file.size > 5 * 1024 * 1024
+      );
+
+      if (oversizedPhoto) {
+        throw new Error(`"${oversizedPhoto.name}" is larger than 5 MB.`);
+      }
+
       const res = await createOrUpdateProfile(wizard);
 
-      setMsg(`Profile ${res.profile_code} submitted (${res.status})!`);
+      if (selectedPhotos.length > 0) {
+        await uploadProfilePhotos(selectedPhotos);
+      }
+
+      setMsg(
+        `Profile ${res.profile_code} submitted (${res.status})! Photos are awaiting admin approval.`
+      );
+
       router.push("/dashboard");
     } catch (err) {
       setMsg(
-        err instanceof Error ? err.message : "Could not save profile."
+        err instanceof Error
+          ? err.message
+          : "Could not save profile. Please try again."
       );
     } finally {
       setLoading(false);
     }
   }
 
+  function goToNextStep() {
+    if (loading || step >= 4) return;
+
+    setStep((current) => Math.min(4, current + 1));
+    setMsg("");
+  }
+
+  function goToPreviousStep() {
+    if (loading || step <= 1) return;
+
+    setStep((current) => Math.max(1, current - 1));
+    setMsg("");
+  }
+
+  const inputClass =
+    "w-full h-12 rounded-xl border border-[#ead9c5] bg-white px-4 text-sm text-[#342326] placeholder:text-[#9b8580] outline-none transition duration-300 focus:border-[#8b1e2d] focus:ring-2 focus:ring-[#8b1e2d]/10";
+
+  const selectClass =
+    "w-full h-12 rounded-xl border border-[#ead9c5] bg-white px-4 text-sm text-[#342326] outline-none transition focus:border-[#8b1e2d]";
+
+  const textareaClass =
+    "w-full rounded-xl border border-[#ead9c5] bg-white p-4 text-sm text-[#342326] placeholder:text-[#9b8580] outline-none transition focus:border-[#8b1e2d] focus:ring-2 focus:ring-[#8b1e2d]/10";
+
+  const labelClass =
+    "mb-2 block text-xs font-semibold uppercase tracking-wider text-[#8b1e2d]";
+
+  if (authChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#faf7f2]">
+        <div className="text-center">
+          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-[#ead9c5] border-t-[#8b1e2d]" />
+          <p className="text-sm font-medium text-[#8b1e2d]">
+            Checking your account...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isAuthenticated && tab !== "wizard") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#faf7f2] px-4 py-10">
+        <div className="w-full max-w-md rounded-3xl border border-[#ead9c5] bg-white p-8 text-center shadow-xl">
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-[#f8edf0] text-3xl text-[#8b1e2d]">
+            ✓
+          </div>
+
+          <h1 className="font-serif text-2xl font-bold text-[#302326]">
+            You&apos;re already signed in!
+          </h1>
+
+          <p className="mt-3 text-sm leading-6 text-[#655454]">
+            You are currently logged into your account. Please sign out before
+            registering or logging in with another account.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => router.push("/dashboard")}
+            className="mt-7 w-full rounded-xl bg-[#8b1e2d] py-3 font-semibold text-white transition hover:bg-[#741725]"
+          >
+            Go to Dashboard
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              clearTokens();
+              setIsAuthenticated(false);
+              setTab("register");
+              setMsg("");
+              router.replace("/register");
+            }}
+            className="mt-3 w-full rounded-xl border border-[#8b1e2d] py-3 font-semibold text-[#8b1e2d] transition hover:bg-[#8b1e2d] hover:text-white"
+          >
+            Sign Out
+          </button>
+        </div>
+      </main>
+    );
+  }
+
   return (
-    <div className="relative min-h-[calc(100vh-4rem)] bg-gradient-to-br from-[#2C0B10] via-[#4A1219] to-[#1A1A1D] py-12 px-4 overflow-hidden">
-      {/* Soft Champagne & Rose Ambient Glows */}
-      <div
-        className="pointer-events-none absolute -top-32 -left-32 w-96 h-96 rounded-full bg-[#B88A36]/20 blur-3xl"
-        aria-hidden="true"
-      />
+    <main className="register-page relative min-h-screen overflow-hidden bg-[#faf7f2] px-4 py-10 text-[#342326] sm:px-6 lg:py-16">
+      <style>{`
+        @keyframes floatOne {
+          0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+          50% { transform: translate3d(30px, -45px, 0) rotate(12deg); }
+        }
+        @keyframes floatTwo {
+          0%, 100% { transform: translate3d(0, 0, 0); }
+          50% { transform: translate3d(-35px, 35px, 0); }
+        }
+        @keyframes goldGlow {
+          0%, 100% { opacity: .25; }
+          50% { opacity: .75; }
+        }
+        @keyframes shimmer {
+          0% { background-position: -200% center; }
+          100% { background-position: 200% center; }
+        }
+        @keyframes cardEntrance {
+          from { opacity: 0; transform: translateY(25px) scale(.98); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes rotateSlow {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        @keyframes drift {
+          0%, 100% { transform: translateY(0) translateX(0); }
+          50% { transform: translateY(-18px) translateX(10px); }
+        }
+        .floating-one { animation: floatOne 13s ease-in-out infinite; }
+        .floating-two { animation: floatTwo 16s ease-in-out infinite; }
+        .floating-three { animation: drift 8s ease-in-out infinite; }
+        .gold-glow { animation: goldGlow 5s ease-in-out infinite; }
+        .slow-rotation { animation: rotateSlow 45s linear infinite; }
+        .card-entrance { animation: cardEntrance .8s ease-out both; }
 
-      <div
-        className="pointer-events-none absolute -bottom-32 -right-32 w-[28rem] h-[28rem] rounded-full bg-[#7A1C24]/35 blur-3xl"
-        aria-hidden="true"
-      />
+        .gold-text {
+          background: linear-gradient(110deg,#a77b35,#f8e7b2,#d2a64f,#fff0c4,#a77b35);
+          background-size: 250% auto;
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+          animation: shimmer 8s linear infinite;
+        }
+        .luxury-card {
+          background: linear-gradient(145deg,rgba(255,255,255,.11),rgba(255,255,255,.035));
+          backdrop-filter: blur(25px);
+          border: 1px solid rgba(226,190,119,.22);
+          box-shadow: 0 30px 100px rgba(0,0,0,.35);
+        }
+        .gold-button {
+          background: linear-gradient(110deg,#9d7132,#e8c77e,#b8893e);
+          background-size: 200% auto;
+          color: #26140e;
+          transition: all .35s ease;
+        }
+        .gold-button:hover {
+          background-position: right center;
+          transform: translateY(-2px);
+          box-shadow: 0 10px 30px rgba(218,174,91,.2);
+        }
+        @keyframes rangoliDrift {
+          0%, 100% { transform: rotate(0deg) translateY(0); }
+          50% { transform: rotate(7deg) translateY(-12px); }
+        }
+        .rangoli-decoration {
+          position: absolute;
+          pointer-events: none;
+          color: #b98b4d;
+          opacity: .20;
+          animation: rangoliDrift 18s ease-in-out infinite;
+        }
+        .rangoli-decoration svg { width: 100%; height: 100%; }
+        .luxury-card {
+          background: rgba(255,255,255,.92) !important;
+          border: 1px solid #ead9c5 !important;
+          box-shadow: 0 24px 70px rgba(92,42,39,.10) !important;
+          backdrop-filter: blur(18px);
+        }
+        .gold-text {
+          background: none !important;
+          color: #8b1e2d !important;
+          -webkit-text-fill-color: #8b1e2d !important;
+          animation: none !important;
+        }
+        .gold-button {
+          background: linear-gradient(110deg,#741725,#a52b3a,#8b1e2d) !important;
+          color: #fff !important;
+          box-shadow: 0 8px 22px rgba(139,30,45,.16);
+        }
+        .gold-button:hover {
+          background-position: right center;
+          box-shadow: 0 12px 28px rgba(139,30,45,.22);
+        }
+        .register-page [class*="text-white"] { color: #514144 !important; }
+        .register-page h1, .register-page h2, .register-page h3 { color: #302326 !important; }
+        .register-page [class*="text-[#d9b56d]"],
+        .register-page [class*="text-[#e7cc98]"],
+        .register-page [class*="text-[#e9d19f]"] { color: #8b1e2d !important; }
+        .register-page [class*="border-white"] { border-color: #eadfd4 !important; }
+        .register-page [class*="bg-white/"] { background-color: rgba(255,255,255,.78) !important; }
+        .register-page select option { color: #342326; background: #fff; }
+        .register-page input[type="file"] { color: #655454; }
+        .register-page input[type="file"]::file-selector-button {
+          border: 0;
+          border-radius: 9px;
+          padding: 9px 14px;
+          margin-right: 12px;
+          background: #8b1e2d;
+          color: white;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .floating-one, .floating-two, .floating-three,
+          .gold-glow, .slow-rotation, .card-entrance,
+          .gold-text, .rangoli-decoration { animation: none !important; }
+        }
+      `}</style>
 
-      <div className="relative z-10 max-w-3xl mx-auto space-y-6">
-        {/* Navigation Tabs */}
-        <div className="flex gap-2 bg-white/10 backdrop-blur-md p-1.5 rounded-2xl border border-white/15 shadow-lg w-fit">
+      {/* Tamil rangoli decorations */}
+      <div className="rangoli-decoration -left-24 top-20 h-72 w-72 sm:-left-16 sm:h-96 sm:w-96" aria-hidden="true">
+        <svg viewBox="0 0 240 240" fill="none">
+          <g stroke="currentColor" strokeWidth="1.15">
+            <circle cx="120" cy="120" r="96" />
+            <circle cx="120" cy="120" r="76" />
+            <circle cx="120" cy="120" r="48" />
+            <circle cx="120" cy="120" r="18" />
+            {Array.from({ length: 12 }).map((_, i) => (
+              <ellipse key={i} cx="120" cy="48" rx="13" ry="29" transform={`rotate(${i * 30} 120 120)`} />
+            ))}
+            {Array.from({ length: 8 }).map((_, i) => (
+              <path key={`p-${i}`} d="M120 13 L132 30 L120 42 L108 30 Z" transform={`rotate(${i * 45} 120 120)`} />
+            ))}
+            <path d="M120 4 L126 16 L120 28 L114 16 Z M120 212 L126 224 L120 236 L114 224 Z M4 120 L16 114 L28 120 L16 126 Z M212 120 L224 114 L236 120 L224 126 Z" />
+          </g>
+        </svg>
+      </div>
+
+      <div className="rangoli-decoration -bottom-24 -right-24 h-80 w-80 sm:h-[28rem] sm:w-[28rem]" aria-hidden="true" style={{ animationDelay: "-7s" }}>
+        <svg viewBox="0 0 240 240" fill="none">
+          <g stroke="currentColor" strokeWidth="1.1">
+            <circle cx="120" cy="120" r="100" />
+            <circle cx="120" cy="120" r="82" />
+            <circle cx="120" cy="120" r="58" />
+            <circle cx="120" cy="120" r="28" />
+            {Array.from({ length: 16 }).map((_, i) => (
+              <ellipse key={i} cx="120" cy="45" rx="9" ry="25" transform={`rotate(${i * 22.5} 120 120)`} />
+            ))}
+            {Array.from({ length: 8 }).map((_, i) => (
+              <path key={`d-${i}`} d="M120 8 C145 35 145 55 120 70 C95 55 95 35 120 8Z" transform={`rotate(${i * 45} 120 120)`} />
+            ))}
+          </g>
+        </svg>
+      </div>
+
+      {/* Background glow */}
+      <div className="pointer-events-none absolute -left-48 -top-48 h-[550px] w-[550px] rounded-full bg-[#d7b77d]/20 blur-[120px] gold-glow" aria-hidden="true" />
+      <div className="pointer-events-none absolute -bottom-48 -right-48 h-[600px] w-[600px] rounded-full bg-[#8b1e2d]/[0.07] blur-[130px] floating-two" aria-hidden="true" />
+
+      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[650px] w-[650px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#d4ae69]/10 slow-rotation" aria-hidden="true">
+        <div className="absolute left-1/2 top-0 h-3 w-3 rounded-full bg-[#f0d49b] shadow-[0_0_30px_#e8c77e]" />
+      </div>
+
+      <div className="pointer-events-none absolute right-[12%] top-[12%] h-32 w-32 rounded-full border border-[#d4ae69]/20 floating-one" aria-hidden="true" />
+      <div className="pointer-events-none absolute bottom-[12%] left-[8%] h-20 w-20 rounded-full border border-[#d4ae69]/20 floating-three" aria-hidden="true" />
+
+      {/* Decorative particles */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        {Array.from({ length: 18 }).map((_, index) => (
+          <span
+            key={index}
+            className="absolute h-1 w-1 rounded-full bg-[#e8c77e] gold-glow"
+            style={{
+              left: `${(index * 37) % 100}%`,
+              top: `${(index * 53) % 100}%`,
+              animationDelay: `${(index % 6) * 0.7}s`,
+            }}
+          />
+        ))}
+      </div>
+
+      <div className="relative z-10 mx-auto max-w-5xl">
+        {/* Brand */}
+        <header className="mb-9 text-center card-entrance">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#d9b56d]/60 bg-[#8b1e2d] shadow-[0_8px_24px_rgba(139,30,45,.18)]">
+            <span className="font-serif text-4xl font-bold leading-none text-white" style={{ color: "#ffffff", WebkitTextFillColor: "#ffffff" }}>
+              அ
+            </span>
+          </div>
+
+          <h1 className="mt-5 font-serif text-3xl font-bold tracking-wide text-white sm:text-4xl">
+            Amirtha <span className="gold-text">Yogam</span>
+          </h1>
+
+          <p className="mt-2 text-xs tracking-[.25em] text-[#d9c4a0]">
+            அமிர்த யோகம் மேட்ரிமோனி
+          </p>
+
+          <div className="mx-auto mt-5 h-px w-32 bg-gradient-to-r from-transparent via-[#d9b56d] to-transparent" />
+
+          <p className="mt-4 text-sm text-white/55">
+            Where meaningful connections begin
+          </p>
+        </header>
+
+        {/* Tabs */}
+        <div className="mx-auto mb-6 flex max-w-fit flex-wrap justify-center gap-2 rounded-2xl border border-[#ead9c5] bg-white/85 p-1.5 backdrop-blur-xl">
           {(["register", "login", "wizard"] as const).map((t) => (
             <button
               key={t}
               type="button"
+              disabled={loading}
               onClick={() => {
-                if (!loading) {
-                  setTab(t);
-                  setMsg("");
-                }
+                setTab(t);
+                setMsg("");
               }}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold capitalize transition ${
+              className={`rounded-xl px-5 py-2.5 text-xs font-semibold capitalize transition duration-300 sm:text-sm ${
                 tab === t
-                  ? "bg-gold text-charcoal shadow-sm"
-                  : "text-stone-200 hover:text-white"
+                  ? "gold-button shadow-lg"
+                  : "text-[#655454] hover:bg-[#f8f1e9] hover:text-[#8b1e2d]"
               }`}
             >
               {t === "wizard" ? "Profile Wizard" : t}
@@ -215,408 +528,729 @@ export default function RegisterPage() {
           ))}
         </div>
 
-        {/* Message */}
+        {/* Status message */}
         {msg && (
           <div
             role="status"
             aria-live="polite"
-            className="p-4 rounded-xl bg-gold-light border border-gold/40 text-sm font-medium text-charcoal"
+            className={`mb-6 rounded-2xl border p-4 text-sm backdrop-blur-xl ${
+              registrationSuccess
+                ? "border-[#8b1e2d]/20 bg-[#8b1e2d]/[0.05] text-[#8b1e2d]"
+                : "border-[#d9b56d]/30 bg-[#d9b56d]/10 text-[#f3dcae]"
+            }`}
           >
-            {msg}
+            <div className="flex items-center gap-3">
+              <span className="text-xl">{registrationSuccess ? "✓" : "✦"}</span>
+              <span>{msg}</span>
+            </div>
           </div>
         )}
 
-        {/* Registration Form */}
-        {tab === "register" && !otpPending && (
-          <form
-            onSubmit={handleRegister}
-            className="bg-white/95 backdrop-blur-xl rounded-3xl border border-white/20 shadow-2xl p-6 sm:p-8 space-y-5"
-          >
-            <h1 className="font-serif-display text-2xl sm:text-3xl font-bold text-burgundy">
-              Create Your Account
-            </h1>
-
-            <div className="grid sm:grid-cols-2 gap-4">
-              <input
-                required
-                placeholder="Full Name"
-                value={authForm.full_name}
-                onChange={(e) =>
-                  setAuthForm({ ...authForm, full_name: e.target.value })
-                }
-                className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-              />
-
-              <input
-                required
-                type="email"
-                placeholder="Email Address"
-                value={authForm.email}
-                onChange={(e) =>
-                  setAuthForm({ ...authForm, email: e.target.value })
-                }
-                className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-              />
-
-              <input
-                required
-                type="tel"
-                inputMode="numeric"
-                placeholder="Mobile Number"
-                value={authForm.mobile_number}
-                onChange={(e) =>
-                  setAuthForm({
-                    ...authForm,
-                    mobile_number: e.target.value,
-                  })
-                }
-                className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-              />
-
-              <input
-                required
-                type="password"
-                minLength={8}
-                placeholder="Password (8+ characters)"
-                value={authForm.password}
-                onChange={(e) =>
-                  setAuthForm({ ...authForm, password: e.target.value })
-                }
-                className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-              />
-
-              <select
-                value={authForm.gender}
-                onChange={(e) =>
-                  setAuthForm({ ...authForm, gender: e.target.value })
-                }
-                className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-              >
-                <option value="Bride">Bride</option>
-                <option value="Groom">Groom</option>
-              </select>
-
-              <select
-                value={authForm.profile_created_by}
-                onChange={(e) =>
-                  setAuthForm({
-                    ...authForm,
-                    profile_created_by: e.target.value,
-                  })
-                }
-                className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-              >
-                <option value="Self">Created By: Self</option>
-                <option value="Parent">Created By: Parent</option>
-                <option value="Sibling">Created By: Sibling</option>
-                <option value="Guardian">Created By: Guardian</option>
-              </select>
+        {/* Registration */}
+        {tab === "register" && (
+          <section className="luxury-card card-entrance rounded-[2rem] p-6 sm:p-10">
+            <div className="mb-8">
+              <p className="text-xs font-semibold uppercase tracking-[.22em] text-[#d9b56d]">
+                Begin your journey
+              </p>
+              <h2 className="mt-3 font-serif text-3xl font-bold text-white sm:text-4xl">
+                Create Your Account
+              </h2>
+              <p className="mt-3 text-sm leading-6 text-white/55">
+                Create your account and take the first step towards a meaningful connection.
+              </p>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3 rounded-xl bg-burgundy hover:bg-burgundy-dark text-white font-semibold text-sm shadow-md transition disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {loading ? "Creating Account..." : "Register & Send OTP"}
-            </button>
-          </form>
+            {registrationSuccess ? (
+              <div className="py-10 text-center">
+                <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-[#d8bd91] bg-[#fbf4e9] text-4xl text-[#8b1e2d] shadow-[0_0_35px_rgba(139,30,45,.08)]">
+                  ✓
+                </div>
+
+                <h3 className="mt-6 font-serif text-2xl font-bold text-white">
+                  Registered successfully!
+                </h3>
+
+                <p className="mt-3 text-sm text-white/55">
+                  Your account has been created successfully.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRegistrationSuccess(false);
+                    setMsg("");
+                    setTab("login");
+                  }}
+                  className="gold-button mt-8 rounded-xl px-8 py-3 text-sm font-bold"
+                >
+                  Sign In to Your Account
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleRegister} className="space-y-6">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <label className={labelClass}>Full Name</label>
+                    <input
+                      required
+                      placeholder="Enter your full name"
+                      value={authForm.full_name}
+                      onChange={(e) =>
+                        setAuthForm({ ...authForm, full_name: e.target.value })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Email Address</label>
+                    <input
+                      required
+                      type="email"
+                      placeholder="Enter your email"
+                      value={authForm.email}
+                      onChange={(e) =>
+                        setAuthForm({ ...authForm, email: e.target.value })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Mobile Number</label>
+                    <input
+                      required
+                      type="tel"
+                      inputMode="numeric"
+                      placeholder="Enter mobile number"
+                      value={authForm.mobile_number}
+                      onChange={(e) =>
+                        setAuthForm({ ...authForm, mobile_number: e.target.value })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Password</label>
+                    <input
+                      required
+                      type="password"
+                      minLength={8}
+                      placeholder="Minimum 8 characters"
+                      value={authForm.password}
+                      onChange={(e) =>
+                        setAuthForm({ ...authForm, password: e.target.value })
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Profile For</label>
+                    <select
+                      value={authForm.gender}
+                      onChange={(e) =>
+                        setAuthForm({ ...authForm, gender: e.target.value })
+                      }
+                      className={selectClass}
+                    >
+                      <option value="Bride">Bride</option>
+                      <option value="Groom">Groom</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className={labelClass}>Marital Status</label>
+                    <select
+                      value={authForm.marital_status}
+                      onChange={(e) =>
+                        setAuthForm({ ...authForm, marital_status: e.target.value })
+                      }
+                      className={selectClass}
+                    >
+                      <option value="Never Married">Never Married</option>
+                      <option value="Divorced">Divorced</option>
+                      <option value="Widowed">Widowed</option>
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className={labelClass}>Profile Created By</label>
+                    <select
+                      value={authForm.profile_created_by}
+                      onChange={(e) =>
+                        setAuthForm({ ...authForm, profile_created_by: e.target.value })
+                      }
+                      className={selectClass}
+                    >
+                      <option value="Self">Self</option>
+                      <option value="Parent">Parent</option>
+                      <option value="Sibling">Sibling</option>
+                      <option value="Guardian">Guardian</option>
+                      <option value="Relative">Relative</option>
+                    </select>
+                  </div>
+
+                  {/* Mandatory primary registration photo */}
+                  <div className="sm:col-span-2 rounded-2xl border border-[#ead9c5] bg-white/70 p-5">
+                    <label className={labelClass}>
+                      Primary Profile Photo *
+                    </label>
+
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      required
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+
+                        if (!file) {
+                          setPrimaryPhoto(null);
+                          return;
+                        }
+
+                        if (
+                          !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+                        ) {
+                          setMsg("Only JPG, PNG and WEBP photos are allowed.");
+                          e.target.value = "";
+                          setPrimaryPhoto(null);
+                          return;
+                        }
+
+                        if (file.size > 5 * 1024 * 1024) {
+                          setMsg("Photo must be smaller than 5 MB.");
+                          e.target.value = "";
+                          setPrimaryPhoto(null);
+                          return;
+                        }
+
+                        setMsg("");
+                        setPrimaryPhoto(file);
+                      }}
+                      className="block w-full text-sm text-[#655454]"
+                    />
+
+                    <p className="mt-2 text-xs text-[#8b1e2d]">
+                      Upload one clear profile photo. JPG, PNG or WEBP, maximum 5 MB.
+                    </p>
+
+                    {primaryPhoto && (
+                      <p className="mt-2 text-xs font-semibold text-green-700">
+                        Selected: {primaryPhoto.name}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="border-t border-white/10 pt-6">
+                  <button
+                    type="submit"
+                    disabled={loading || !primaryPhoto}
+                    className="gold-button w-full rounded-xl py-4 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {loading ? "Creating Account..." : "Create Account"}
+                  </button>
+
+                  <p className="mt-4 text-center text-xs text-white/40">
+                    By registering, you agree to our terms and conditions.
+                  </p>
+                </div>
+              </form>
+            )}
+          </section>
         )}
 
-        {/* OTP Verification Form */}
-        {tab === "register" && otpPending && (
-          <form
-            onSubmit={handleVerifyOtp}
-            className="bg-white/95 backdrop-blur-xl rounded-3xl border border-white/20 shadow-2xl p-6 sm:p-8 space-y-5"
-          >
-            <h2 className="font-serif-display text-2xl font-bold text-burgundy">
-              Verify Mobile Number
-            </h2>
-
-            <p className="text-sm text-stone-600">
-              Enter the six-digit OTP sent to {authForm.mobile_number}.
-            </p>
-
-            <input
-              required
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              minLength={6}
-              placeholder="Enter 6-digit OTP"
-              value={otp}
-              onChange={(e) =>
-                setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
-              }
-              className="w-full h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm tracking-[0.3em] focus:bg-white focus:border-burgundy focus:outline-none"
-            />
-
-            <button
-              type="submit"
-              disabled={loading || otp.length !== 6}
-              className="w-full py-3 rounded-xl bg-burgundy hover:bg-burgundy-dark text-white font-semibold text-sm shadow-md transition disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {loading ? "Verifying..." : "Verify & Continue to Profile Wizard"}
-            </button>
-
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => {
-                setOtpPending(false);
-                setOtp("");
-                setMsg("");
-              }}
-              className="w-full text-sm text-burgundy hover:underline disabled:opacity-50"
-            >
-              Back to Registration
-            </button>
-          </form>
-        )}
-
-        {/* Login Form */}
+        {/* Login */}
         {tab === "login" && (
-          <form
-            onSubmit={handleLogin}
-            className="bg-white/95 backdrop-blur-xl rounded-3xl border border-white/20 shadow-2xl p-6 sm:p-8 space-y-5"
-          >
-            <h1 className="font-serif-display text-2xl sm:text-3xl font-bold text-burgundy">
-              Member Sign In
-            </h1>
+          <section className="luxury-card card-entrance rounded-[2rem] p-6 sm:p-10">
+            <div className="mb-8">
+              <p className="text-xs font-semibold uppercase tracking-[.22em] text-[#d9b56d]">
+                Welcome back
+              </p>
+              <h2 className="mt-3 font-serif text-3xl font-bold text-white">
+                Member Sign In
+              </h2>
+              <p className="mt-3 text-sm text-white/55">
+                Sign in to continue your matrimonial journey.
+              </p>
+            </div>
 
-            <input
-              required
-              type="email"
-              placeholder="Email Address"
-              value={authForm.email}
-              onChange={(e) =>
-                setAuthForm({ ...authForm, email: e.target.value })
-              }
-              className="w-full h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-            />
+            <form onSubmit={handleLogin} className="space-y-5">
+              <div>
+                <label className={labelClass}>Email Address</label>
+                <input
+                  required
+                  type="email"
+                  placeholder="Enter your email"
+                  value={authForm.email}
+                  onChange={(e) =>
+                    setAuthForm({ ...authForm, email: e.target.value })
+                  }
+                  className={inputClass}
+                />
+              </div>
 
-            <input
-              required
-              type="password"
-              placeholder="Password"
-              value={authForm.password}
-              onChange={(e) =>
-                setAuthForm({ ...authForm, password: e.target.value })
-              }
-              className="w-full h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-            />
+              <div>
+                <label className={labelClass}>Password</label>
+                <input
+                  required
+                  type="password"
+                  placeholder="Enter your password"
+                  value={authForm.password}
+                  onChange={(e) =>
+                    setAuthForm({ ...authForm, password: e.target.value })
+                  }
+                  className={inputClass}
+                />
+              </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3 rounded-xl bg-burgundy hover:bg-burgundy-dark text-white font-semibold text-sm shadow-md transition disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {loading ? "Signing In..." : "Sign In"}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={loading}
+                className="gold-button w-full rounded-xl py-4 text-sm font-bold disabled:opacity-50"
+              >
+                {loading ? "Signing In..." : "Sign In"}
+              </button>
+            </form>
+          </section>
         )}
 
-        {/* Matrimonial Profile Wizard */}
+        {/* Profile Wizard */}
         {tab === "wizard" && (
-          <form
-            onSubmit={handleSubmitProfile}
-            className="bg-white/95 backdrop-blur-xl rounded-3xl border border-white/20 shadow-2xl p-6 sm:p-8 space-y-6"
-          >
-            <div className="flex items-center justify-between">
-              <h1 className="font-serif-display text-2xl sm:text-3xl font-bold text-burgundy">
-                Matrimonial Profile Wizard
-              </h1>
+          <section className="luxury-card card-entrance rounded-[2rem] p-6 sm:p-10">
+            <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[.2em] text-[#d9b56d]">
+                  Your details
+                </p>
+                <h2 className="mt-2 font-serif text-2xl font-bold text-white sm:text-3xl">
+                  Matrimonial Profile
+                </h2>
+              </div>
 
-              <span className="text-xs font-semibold text-stone-500">
+              <span className="rounded-full border border-[#d9b56d]/30 bg-[#d9b56d]/10 px-4 py-2 text-xs font-semibold text-[#e9d19f]">
                 Step {step} of 4
               </span>
             </div>
 
+            <div className="mb-8 flex gap-2">
+              {[1, 2, 3, 4].map((number) => (
+                <div
+                  key={number}
+                  className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${
+                    number <= step ? "bg-[#d9b56d]" : "bg-white/15"
+                  }`}
+                />
+              ))}
+            </div>
+
             {/* Step 1 */}
             {step === 1 && (
-              <div className="grid sm:grid-cols-2 gap-4">
-                <input
-                  required
-                  placeholder="Display Name"
-                  value={wizard.full_name}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, full_name: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Display Name</label>
+                  <input
+                    required
+                    value={wizard.full_name}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, full_name: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Display name"
+                  />
+                </div>
 
-                <input
-                  required
-                  type="number"
-                  min={18}
-                  max={70}
-                  placeholder="Age"
-                  value={wizard.age}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, age: Number(e.target.value) })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+                <div>
+                  <label className={labelClass}>Age</label>
+                  <input
+                    type="number"
+                    min={18}
+                    max={70}
+                    value={wizard.age}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, age: Number(e.target.value) })
+                    }
+                    className={inputClass}
+                  />
+                </div>
 
-                <input
-                  placeholder="Mother Tongue"
-                  value={wizard.mother_tongue}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, mother_tongue: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+                <div>
+                  <label className={labelClass}>Gender</label>
+                  <select
+                    value={wizard.gender}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, gender: e.target.value })
+                    }
+                    className={selectClass}
+                  >
+                    <option value="Bride">Bride</option>
+                    <option value="Groom">Groom</option>
+                  </select>
+                </div>
 
-                <input
-                  placeholder="Community"
-                  value={wizard.community}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, community: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+                <div>
+                  <label className={labelClass}>Height (cm)</label>
+                  <input
+                    type="number"
+                    value={wizard.height_cm}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, height_cm: Number(e.target.value) })
+                    }
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Marital Status</label>
+                  <select
+                    value={wizard.marital_status}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, marital_status: e.target.value })
+                    }
+                    className={selectClass}
+                  >
+                    <option value="Never Married">Never Married</option>
+                    <option value="Divorced">Divorced</option>
+                    <option value="Widowed">Widowed</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className={labelClass}>Mother Tongue</label>
+                  <input
+                    value={wizard.mother_tongue}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, mother_tongue: e.target.value })
+                    }
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Religion</label>
+                  <input
+                    value={wizard.religion}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, religion: e.target.value })
+                    }
+                    className={inputClass}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Community</label>
+                  <input
+                    value={wizard.community}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, community: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Community"
+                  />
+                </div>
               </div>
             )}
 
             {/* Step 2 */}
             {step === 2 && (
-              <div className="grid sm:grid-cols-2 gap-4">
-                <input
-                  placeholder="Highest Education"
-                  value={wizard.education}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, education: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Highest Education</label>
+                  <input
+                    value={wizard.education}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, education: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Education"
+                  />
+                </div>
 
-                <input
-                  placeholder="College / University"
-                  value={wizard.college}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, college: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+                <div>
+                  <label className={labelClass}>College / University</label>
+                  <input
+                    value={wizard.college}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, college: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="College"
+                  />
+                </div>
 
-                <input
-                  placeholder="Occupation"
-                  value={wizard.occupation}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, occupation: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+                <div>
+                  <label className={labelClass}>Occupation</label>
+                  <input
+                    value={wizard.occupation}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, occupation: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Occupation"
+                  />
+                </div>
 
-                <input
-                  placeholder="Work Location"
-                  value={wizard.work_location}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, work_location: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+                <div>
+                  <label className={labelClass}>Annual Income</label>
+                  <input
+                    value={wizard.income}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, income: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Income range"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className={labelClass}>Work Location</label>
+                  <input
+                    value={wizard.work_location}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, work_location: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Work location"
+                  />
+                </div>
               </div>
             )}
 
             {/* Step 3 */}
             {step === 3 && (
-              <div className="grid sm:grid-cols-2 gap-4">
-                <input
-                  placeholder="Father's Occupation"
-                  value={wizard.father_occ}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, father_occ: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Father's Occupation</label>
+                  <input
+                    value={wizard.father_occ}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, father_occ: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Father's occupation"
+                  />
+                </div>
 
-                <input
-                  placeholder="Mother's Occupation"
-                  value={wizard.mother_occ}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, mother_occ: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+                <div>
+                  <label className={labelClass}>Mother's Occupation</label>
+                  <input
+                    value={wizard.mother_occ}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, mother_occ: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Mother's occupation"
+                  />
+                </div>
 
-                <input
-                  placeholder="Native Place"
-                  value={wizard.native_place}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, native_place: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+                <div>
+                  <label className={labelClass}>Family Type</label>
+                  <select
+                    value={wizard.family_type}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, family_type: e.target.value })
+                    }
+                    className={selectClass}
+                  >
+                    <option value="Nuclear">Nuclear</option>
+                    <option value="Joint">Joint</option>
+                  </select>
+                </div>
 
-                <select
-                  value={wizard.family_values}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, family_values: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                >
-                  <option value="Traditional">Traditional</option>
-                  <option value="Moderate">Moderate</option>
-                  <option value="Liberal">Liberal</option>
-                </select>
+                <div>
+                  <label className={labelClass}>Family Values</label>
+                  <select
+                    value={wizard.family_values}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, family_values: e.target.value })
+                    }
+                    className={selectClass}
+                  >
+                    <option value="Traditional">Traditional</option>
+                    <option value="Moderate">Moderate</option>
+                    <option value="Liberal">Liberal</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className={labelClass}>Native Place</label>
+                  <input
+                    value={wizard.native_place}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, native_place: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Native place"
+                  />
+                </div>
               </div>
             )}
 
             {/* Step 4 */}
             {step === 4 && (
-              <div className="grid sm:grid-cols-2 gap-4">
-                <input
-                  placeholder="Rasi"
-                  value={wizard.rasi}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, rasi: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>Rasi</label>
+                  <input
+                    value={wizard.rasi}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, rasi: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Rasi"
+                  />
+                </div>
 
-                <input
-                  placeholder="Nakshatra"
-                  value={wizard.nakshatra}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, nakshatra: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+                <div>
+                  <label className={labelClass}>Nakshatra</label>
+                  <input
+                    value={wizard.nakshatra}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, nakshatra: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Nakshatra"
+                  />
+                </div>
 
-                <input
-                  placeholder="Preferred Location"
-                  value={wizard.pref_location}
-                  onChange={(e) =>
-                    setWizard({ ...wizard, pref_location: e.target.value })
-                  }
-                  className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50/80 text-sm focus:bg-white focus:border-burgundy focus:outline-none"
-                />
+                <div>
+                  <label className={labelClass}>Lagnam</label>
+                  <input
+                    value={wizard.lagnam}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, lagnam: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Lagnam"
+                  />
+                </div>
 
-                <textarea
-                  rows={3}
-                  placeholder="Partner Expectations"
-                  value={wizard.pref_expectations}
-                  onChange={(e) =>
-                    setWizard({
-                      ...wizard,
-                      pref_expectations: e.target.value,
-                    })
-                  }
-                  className="sm:col-span-2 p-3 rounded-xl border border-stone-300 text-sm"
-                />
+                <div>
+                  <label className={labelClass}>Gothram</label>
+                  <input
+                    value={wizard.gothram}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, gothram: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Gothram"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className={labelClass}>Preferred Location</label>
+                  <input
+                    value={wizard.pref_location}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, pref_location: e.target.value })
+                    }
+                    className={inputClass}
+                    placeholder="Preferred location"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className={labelClass}>Partner Expectations</label>
+                  <textarea
+                    rows={4}
+                    value={wizard.pref_expectations}
+                    onChange={(e) =>
+                      setWizard({ ...wizard, pref_expectations: e.target.value })
+                    }
+                    className={textareaClass}
+                    placeholder="Describe your expectations..."
+                  />
+                </div>
+
+                {/* Profile wizard photo upload */}
+                <div className="sm:col-span-2 rounded-2xl border border-[#d9b56d]/20 bg-white/[0.04] p-5">
+                  <h3 className="font-semibold text-[#e7cc98]">
+                    Profile Photos
+                  </h3>
+
+                  <p className="mt-2 text-xs leading-5 text-white/50">
+                    Upload up to 5 clear photos. Each photo must be 5 MB or
+                    smaller. Photos will be sent for admin approval.
+                  </p>
+
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || []);
+
+                      if (files.length > 5) {
+                        setMsg("Please select no more than 5 photos.");
+                        e.target.value = "";
+                        setSelectedPhotos([]);
+                        return;
+                      }
+
+                      const invalid = files.find(
+                        (file) =>
+                          ![
+                            "image/jpeg",
+                            "image/png",
+                            "image/webp",
+                          ].includes(file.type) ||
+                          file.size > 5 * 1024 * 1024
+                      );
+
+                      if (invalid) {
+                        setMsg(
+                          `${invalid.name}: choose a JPG, PNG, or WEBP image up to 5 MB.`
+                        );
+                        e.target.value = "";
+                        setSelectedPhotos([]);
+                        return;
+                      }
+
+                      setMsg("");
+                      setSelectedPhotos(files);
+                    }}
+                    className="mt-4 block w-full text-sm text-white/70 file:mr-3 file:rounded-lg file:border-0 file:bg-[#d9b56d] file:px-4 file:py-2 file:text-sm file:font-bold file:text-[#26140e] hover:file:bg-[#f0d49b]"
+                  />
+
+                  {selectedPhotos.length > 0 && (
+                    <div className="mt-4 space-y-2">
+                      <p className="text-xs font-semibold text-[#e7cc98]">
+                        {selectedPhotos.length} photo(s) selected
+                      </p>
+
+                      {selectedPhotos.map((file, index) => (
+                        <p
+                          key={`${file.name}-${index}`}
+                          className="truncate text-xs text-white/60"
+                        >
+                          {index + 1}. {file.name} (
+                          {(file.size / (1024 * 1024)).toFixed(2)} MB)
+                        </p>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPhotos([])}
+                        className="text-xs font-semibold text-[#e7cc98] hover:underline"
+                      >
+                        Remove selected photos
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
-            {/* Wizard Navigation */}
-            <div className="flex justify-between pt-2">
+            {/* Wizard navigation */}
+            <div className="mt-9 flex justify-between border-t border-white/10 pt-6">
               <button
                 type="button"
                 disabled={step === 1 || loading}
-                onClick={() => setStep((s) => Math.max(1, s - 1))}
-                className="px-4 py-2 rounded-xl border border-stone-300 text-sm font-medium disabled:opacity-40"
+                onClick={goToPreviousStep}
+                className="rounded-xl border border-white/20 px-5 py-3 text-sm font-semibold text-white/75 transition hover:bg-white/10 disabled:opacity-30"
               >
                 Previous
               </button>
@@ -625,24 +1259,33 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   disabled={loading}
-                  onClick={() => setStep((s) => Math.min(4, s + 1))}
-                  className="px-5 py-2 rounded-xl bg-burgundy text-white text-sm font-semibold disabled:opacity-50"
+                  onClick={goToNextStep}
+                  className="gold-button rounded-xl px-7 py-3 text-sm font-bold disabled:opacity-50"
                 >
                   Next Step
                 </button>
               ) : (
                 <button
-                  type="submit"
+                  type="button"
                   disabled={loading}
-                  className="px-5 py-2 rounded-xl bg-burgundy text-white text-sm font-semibold disabled:opacity-50"
+                  onClick={handleSubmitProfile}
+                  className="gold-button rounded-xl px-6 py-3 text-sm font-bold disabled:opacity-50"
                 >
-                  {loading ? "Submitting..." : "Submit for Admin Approval"}
+                  {loading ? "Submitting..." : "Submit Profile"}
                 </button>
               )}
             </div>
-          </form>
+          </section>
         )}
+
+        {/* Footer */}
+        <footer className="mt-8 text-center">
+          <div className="mx-auto mb-4 h-px w-24 bg-gradient-to-r from-transparent via-[#d9b56d]/50 to-transparent" />
+          <p className="text-xs tracking-wide text-white/35">
+            AMIRTHA YOGAM MATRIMONY · A JOURNEY TOGETHER
+          </p>
+        </footer>
       </div>
-    </div>
+    </main>
   );
 }

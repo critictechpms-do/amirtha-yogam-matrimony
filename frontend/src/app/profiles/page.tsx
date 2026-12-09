@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -16,21 +17,28 @@ export default function ProfilesPage() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<ProfileFull | null>(null);
   const [msg, setMsg] = useState("");
+  const [loading, setLoading] = useState(false);
 
   async function load() {
     try {
+      setLoading(true);
+      setMsg("");
+
       const params: Record<string, string> = {};
       if (gender !== "All") params.gender = gender;
       if (query.trim()) params.q = query.trim();
+
       const res = await listProfiles(params);
       setProfiles(res.results || []);
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Could not load profiles.");
+    } finally {
+      setLoading(false);
     }
   }
 
   useEffect(() => {
-    load();
+    void load();
   }, [gender]);
 
   async function handleUnlock(code: string) {
@@ -43,7 +51,11 @@ export default function ProfilesPage() {
           : `Profile ${code} opened.`
       );
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Sign in with an active plan to unlock.");
+      setMsg(
+        err instanceof Error
+          ? err.message
+          : "Sign in with an active plan to unlock."
+      );
     }
   }
 
@@ -59,123 +71,242 @@ export default function ProfilesPage() {
   async function handleShortlist(code: string) {
     try {
       const res = await toggleShortlist(code);
-      setMsg(res.shortlisted ? `${code} added to shortlist.` : `${code} removed from shortlist.`);
+      setMsg(
+        res.shortlisted
+          ? `${code} added to shortlist.`
+          : `${code} removed from shortlist.`
+      );
     } catch (err) {
       setMsg(err instanceof Error ? err.message : "Sign in to shortlist profiles.");
     }
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-serif text-3xl font-bold text-burgundy">Browse Approved Profiles</h1>
-          <p className="text-sm text-stone-600">Verified Tamil &amp; Indian matrimonial profiles.</p>
+          <h1 className="font-serif text-3xl font-bold text-burgundy">
+            Browse Approved Profiles
+          </h1>
+          <p className="text-sm text-stone-600">
+            Verified Tamil &amp; Indian matrimonial profiles.
+          </p>
         </div>
+
         <div className="flex flex-wrap gap-3">
           <select
             value={gender}
             onChange={(e) => setGender(e.target.value)}
-            className="h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm"
+            className="h-10 rounded-xl border border-stone-300 bg-white px-3 text-sm"
           >
             <option value="All">All Genders</option>
             <option value="Bride">Brides</option>
             <option value="Groom">Grooms</option>
           </select>
+
           <input
             placeholder="Search ID or name..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="h-10 px-3 rounded-xl border border-stone-300 bg-white text-sm"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void load();
+            }}
+            className="h-10 rounded-xl border border-stone-300 px-3 text-sm"
           />
+
           <button
-            onClick={load}
-            className="px-4 h-10 rounded-xl bg-burgundy text-white text-sm font-semibold"
+            onClick={() => void load()}
+            disabled={loading}
+            className="h-10 rounded-xl bg-burgundy px-4 text-sm font-semibold text-white disabled:opacity-60"
           >
-            Search
+            {loading ? "Searching..." : "Search"}
           </button>
         </div>
       </div>
 
       {msg && (
-        <div className="p-4 rounded-xl bg-gold-light border border-gold/40 text-sm font-medium text-charcoal">
+        <div className="rounded-xl border border-gold/40 bg-gold-light p-4 text-sm font-medium text-charcoal">
           {msg}
         </div>
       )}
 
-      {profiles.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-stone-200 p-10 text-center text-stone-500 text-sm">
+      {loading && profiles.length === 0 ? (
+        <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center text-sm text-stone-500">
+          Loading approved profiles...
+        </div>
+      ) : profiles.length === 0 ? (
+        <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center text-sm text-stone-500">
           No approved profiles found yet. Create a profile in Register and approve it in Admin.
         </div>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {profiles.map((p) => (
-            <div key={p.profile_code} className="bg-white rounded-2xl border border-stone-200 p-5 space-y-4">
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="text-xs font-mono text-stone-500">{p.profile_code}</span>
-                  <h2 className="font-serif text-xl font-bold text-charcoal">{p.display_name}</h2>
-                  <p className="text-sm text-stone-600">
-                    {p.age} yrs · {p.mother_tongue} · {p.location}
-                  </p>
-                </div>
+            <div
+              key={p.profile_code}
+              className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-md"
+            >
+              {/* Approved primary profile photo */}
+              <div className="relative h-64 w-full overflow-hidden bg-gradient-to-br from-[#f4e8df] to-[#ead7c8]">
+                {p.primary_photo_url ? (
+                  <img
+                    src={p.primary_photo_url}
+                    alt={`${p.display_name} profile`}
+                    className="h-full w-full object-cover object-center"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="flex h-full flex-col items-center justify-center text-[#8b6470]">
+                    <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-white/80 bg-white/50 font-serif text-4xl font-bold">
+                      {p.display_name?.charAt(0)?.toUpperCase() || "A"}
+                    </div>
+                    <span className="mt-3 text-xs font-medium">
+                      Photo not available
+                    </span>
+                  </div>
+                )}
+
                 {p.is_verified && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
-                    Verified
+                  <span className="absolute right-3 top-3 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white shadow">
+                    ✓ Verified
                   </span>
                 )}
               </div>
-              <div className="flex flex-wrap gap-2 pt-2">
-                <button
-                  onClick={() => handleUnlock(p.profile_code)}
-                  className="flex-1 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy-dark transition"
-                >
-                  Unlock Full Profile
-                </button>
-                <button
-                  onClick={() => handleInterest(p.profile_code)}
-                  className="px-3 py-2 rounded-xl border border-burgundy text-burgundy text-xs font-semibold"
-                >
-                  Interest
-                </button>
-                <button
-                  onClick={() => handleShortlist(p.profile_code)}
-                  className="px-3 py-2 rounded-xl border border-stone-300 text-stone-700 text-xs font-semibold"
-                >
-                  Shortlist
-                </button>
+
+              <div className="space-y-4 p-5">
+                <div>
+                  <span className="font-mono text-xs text-stone-500">
+                    {p.profile_code}
+                  </span>
+
+                  <h2 className="mt-1 font-serif text-xl font-bold text-charcoal">
+                    {p.display_name}
+                  </h2>
+
+                  <p className="mt-1 text-sm text-stone-600">
+                    {p.age} yrs · {p.mother_tongue} · {p.location}
+                  </p>
+
+                  <p className="mt-2 text-xs text-stone-500">
+                    {p.gender} · {p.marital_status}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-3">
+                  <button
+                    onClick={() => void handleUnlock(p.profile_code)}
+                    className="flex-1 rounded-xl bg-burgundy py-2.5 text-xs font-semibold text-white transition hover:bg-burgundy-dark"
+                  >
+                    Unlock Full Profile
+                  </button>
+
+                  <button
+                    onClick={() => void handleInterest(p.profile_code)}
+                    className="rounded-xl border border-burgundy px-3 py-2 text-xs font-semibold text-burgundy"
+                  >
+                    Interest
+                  </button>
+
+                  <button
+                    onClick={() => void handleShortlist(p.profile_code)}
+                    className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700"
+                  >
+                    Shortlist
+                  </button>
+                </div>
               </div>
             </div>
           ))}
         </div>
       )}
 
+      {/* Full profile modal */}
       {selected && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-serif text-2xl font-bold text-burgundy">
-                {selected.display_name} ({selected.profile_code})
-              </h3>
-              <button onClick={() => setSelected(null)} className="text-sm text-stone-500 hover:text-charcoal">
-                Close
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4">
+          <div className="my-auto max-h-[90vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-mono text-stone-500">
+                  {selected.profile_code}
+                </p>
+                <h3 className="font-serif text-2xl font-bold text-burgundy">
+                  {selected.display_name}
+                </h3>
+              </div>
+
+              <button
+                onClick={() => setSelected(null)}
+                className="rounded-lg px-3 py-2 text-sm text-stone-500 hover:bg-stone-100 hover:text-charcoal"
+              >
+                Close ✕
               </button>
             </div>
+
+            {/* Main photo */}
+            {selected.primary_photo_url && (
+              <div className="overflow-hidden rounded-xl bg-stone-100">
+                <img
+                  src={selected.primary_photo_url}
+                  alt={`${selected.display_name} profile`}
+                  className="max-h-[420px] w-full object-contain"
+                />
+              </div>
+            )}
+
+            {/* Additional approved photos */}
+            {selected.photos && selected.photos.length > 1 && (
+              <div>
+                <h4 className="mb-3 text-sm font-semibold text-stone-700">
+                  More Photos
+                </h4>
+
+                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+                  {selected.photos.map((photo) => (
+                    <img
+                      key={photo.id}
+                      src={photo.image_url}
+                      alt={`${selected.display_name} additional photo`}
+                      className="h-28 w-full rounded-lg bg-stone-100 object-cover"
+                      loading="lazy"
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div><strong>Age:</strong> {selected.age}</div>
+              <div><strong>Gender:</strong> {selected.gender}</div>
+              <div><strong>Height:</strong> {selected.height_cm} cm</div>
               <div><strong>Location:</strong> {selected.location}</div>
+              <div><strong>Marital Status:</strong> {selected.marital_status}</div>
+              <div><strong>Mother Tongue:</strong> {selected.mother_tongue}</div>
+              <div><strong>Religion:</strong> {selected.religion}</div>
+              <div><strong>Community:</strong> {selected.community || "—"}</div>
               <div><strong>Education:</strong> {selected.education || "—"}</div>
+              <div><strong>College:</strong> {selected.college || "—"}</div>
               <div><strong>Occupation:</strong> {selected.occupation || "—"}</div>
+              <div><strong>Income:</strong> {selected.income || "—"}</div>
+              <div><strong>Work Location:</strong> {selected.work_location || "—"}</div>
               <div><strong>Rasi:</strong> {selected.rasi || "—"}</div>
               <div><strong>Nakshatra:</strong> {selected.nakshatra || "—"}</div>
+              <div><strong>Lagnam:</strong> {selected.lagnam || "—"}</div>
+              <div><strong>Gothram:</strong> {selected.gothram || "—"}</div>
               <div><strong>Family Type:</strong> {selected.family_type || "—"}</div>
               <div><strong>Native Place:</strong> {selected.native_place || "—"}</div>
             </div>
+
             {selected.expectations && (
-              <p className="text-sm text-stone-600 bg-ivory p-3 rounded-xl">
+              <p className="rounded-xl bg-ivory p-3 text-sm text-stone-600">
                 <strong>Expectations:</strong> {selected.expectations}
               </p>
             )}
+
+            {selected.remaining_views !== null &&
+              selected.remaining_views !== undefined && (
+                <p className="text-xs font-medium text-emerald-700">
+                  Remaining profile views: {selected.remaining_views}
+                </p>
+              )}
           </div>
         </div>
       )}
