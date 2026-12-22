@@ -18,7 +18,7 @@ type Tab = "register" | "login" | "wizard";
 export default function RegisterPage() {
   const router = useRouter();
 
-  const [tab, setTab] = useState<Tab>("register");
+  const [tab, setTab] = useState<Tab>("login");
   const [authChecking, setAuthChecking] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
@@ -66,7 +66,6 @@ export default function RegisterPage() {
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
-  const [primaryPhoto, setPrimaryPhoto] = useState<File | null>(null);
   const [registrationSuccess, setRegistrationSuccess] = useState(false);
 
   const [authForm, setAuthForm] = useState({
@@ -113,11 +112,6 @@ export default function RegisterPage() {
 
     if (loading) return;
 
-    if (!primaryPhoto) {
-      setMsg("Please upload your primary profile photo.");
-      return;
-    }
-
     setLoading(true);
     setMsg("");
     setRegistrationSuccess(false);
@@ -128,7 +122,6 @@ export default function RegisterPage() {
         email: authForm.email.trim().toLowerCase(),
         full_name: authForm.full_name.trim(),
         mobile_number: authForm.mobile_number.trim(),
-        photo: primaryPhoto,
       });
 
       setRegistrationSuccess(true);
@@ -268,8 +261,7 @@ export default function RegisterPage() {
           </h1>
 
           <p className="mt-3 text-sm leading-6 text-[#655454]">
-            You are currently logged into your account. Please sign out before
-            registering or logging in with another account.
+            You are currently logged into your account. You are already signed in. Continue to your account.
           </p>
 
           <button
@@ -299,7 +291,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="register-page relative min-h-screen overflow-hidden bg-[#faf7f2] px-4 py-10 text-[#342326] sm:px-6 lg:py-16">
+    <main className="register-page relative flex min-h-screen items-center justify-center overflow-hidden bg-[#faf7f2] px-4 py-8 text-[#342326] sm:px-6">
       <style>{`
         @keyframes floatOne {
           0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
@@ -394,7 +386,7 @@ export default function RegisterPage() {
           background-position: right center;
           box-shadow: 0 12px 28px rgba(139,30,45,.22);
         }
-        .register-page [class*="text-white"] { color: #514144 !important; }
+        .register-page [class*="text-white"]:not(.brand-logo) { color: #514144 !important; }
         .register-page h1, .register-page h2, .register-page h3 { color: #302326 !important; }
         .register-page [class*="text-[#d9b56d]"],
         .register-page [class*="text-[#e7cc98]"],
@@ -482,61 +474,39 @@ export default function RegisterPage() {
         ))}
       </div>
 
-      <div className="relative z-10 mx-auto max-w-5xl">
-        {/* Brand */}
-        <header className="mb-9 text-center card-entrance">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#d9b56d]/60 bg-[#8b1e2d] shadow-[0_8px_24px_rgba(139,30,45,.18)]">
-            <span className="font-serif text-4xl font-bold leading-none text-white" style={{ color: "#ffffff", WebkitTextFillColor: "#ffffff" }}>
-              அ
-            </span>
+      <div className="relative z-10 mx-auto w-full max-w-[560px]">
+        {/* Compact Amirtha Yogam authentication card header */}
+        <header className="mb-0 flex items-center gap-3 rounded-t-[1.5rem] border border-[#ead9c5] border-b-0 bg-white px-6 py-5 shadow-[0_16px_45px_rgba(92,42,39,.08)]">
+          <div className="brand-logo flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#8b1e2d] text-2xl font-bold text-white shadow-sm">அ</div>
+          <div className="min-w-0 flex-1">
+            <h1 className="font-serif text-xl font-bold leading-tight text-[#302326]">Amirtha Yogam</h1>
+            <p className="mt-0.5 text-xs text-[#8b7772]">அமிர்த யோகம் மேட்ரிமோனி</p>
           </div>
-
-          <h1 className="mt-5 font-serif text-3xl font-bold tracking-wide text-white sm:text-4xl">
-            Amirtha <span className="gold-text">Yogam</span>
-          </h1>
-
-          <p className="mt-2 text-xs tracking-[.25em] text-[#d9c4a0]">
-            அமிர்த யோகம் மேட்ரிமோனி
-          </p>
-
-          <div className="mx-auto mt-5 h-px w-32 bg-gradient-to-r from-transparent via-[#d9b56d] to-transparent" />
-
-          <p className="mt-4 text-sm text-white/55">
-            Where meaningful connections begin
-          </p>
+          <button type="button" onClick={() => router.push("/")} aria-label="Close sign in" className="rounded-full p-2 text-[#806d69] transition hover:bg-[#f8f1e9] hover:text-[#8b1e2d]">
+            <span className="text-2xl leading-none">×</span>
+          </button>
         </header>
 
-        {/* Tabs */}
-        <div className="mx-auto mb-6 flex max-w-fit flex-wrap justify-center gap-2 rounded-2xl border border-[#ead9c5] bg-white/85 p-1.5 backdrop-blur-xl">
-          {(["register", "login", "wizard"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              disabled={loading}
-              onClick={() => {
-                setTab(t);
-                setMsg("");
-              }}
-              className={`rounded-xl px-5 py-2.5 text-xs font-semibold capitalize transition duration-300 sm:text-sm ${
-                tab === t
-                  ? "gold-button shadow-lg"
-                  : "text-[#655454] hover:bg-[#f8f1e9] hover:text-[#8b1e2d]"
-              }`}
-            >
-              {t === "wizard" ? "Profile Wizard" : t}
-            </button>
-          ))}
-        </div>
+        {/* Sign In / Register Account tabs */}
+        {tab !== "wizard" && (
+          <div className="grid grid-cols-2 gap-1 rounded-none border-x border-[#ead9c5] bg-white px-5 py-3">
+            {[{ value: "login", label: "Sign In" }, { value: "register", label: "Register Account" }].map((item) => (
+              <button key={item.value} type="button" disabled={loading} onClick={() => { setTab(item.value as Tab); setMsg(""); setRegistrationSuccess(false); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${tab === item.value ? "border-[#8b1e2d] bg-[#fbf3f1] text-[#8b1e2d] shadow-sm" : "border-transparent text-[#6b5b58] hover:bg-[#faf7f2] hover:text-[#8b1e2d]"}`}>
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Status message */}
         {msg && (
           <div
             role="status"
             aria-live="polite"
-            className={`mb-6 rounded-2xl border p-4 text-sm backdrop-blur-xl ${
+            className={`mx-5 mt-4 rounded-xl border p-3 text-sm ${
               registrationSuccess
                 ? "border-[#8b1e2d]/20 bg-[#8b1e2d]/[0.05] text-[#8b1e2d]"
-                : "border-[#d9b56d]/30 bg-[#d9b56d]/10 text-[#f3dcae]"
+                : "border-[#d9b56d]/30 bg-[#d9b56d]/10 text-[#6b4a20]"
             }`}
           >
             <div className="flex items-center gap-3">
@@ -548,16 +518,16 @@ export default function RegisterPage() {
 
         {/* Registration */}
         {tab === "register" && (
-          <section className="luxury-card card-entrance rounded-[2rem] p-6 sm:p-10">
+          <section className="luxury-card card-entrance rounded-b-[1.5rem] border-t-0 p-6 sm:p-8">
             <div className="mb-8">
-              <p className="text-xs font-semibold uppercase tracking-[.22em] text-[#d9b56d]">
+              <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#8b1e2d]">
                 Begin your journey
               </p>
-              <h2 className="mt-3 font-serif text-3xl font-bold text-white sm:text-4xl">
-                Create Your Account
+              <h2 className="mt-2 font-serif text-2xl font-bold text-white sm:text-3xl">
+                Create Parent Account
               </h2>
-              <p className="mt-3 text-sm leading-6 text-white/55">
-                Create your account and take the first step towards a meaningful connection.
+              <p className="mt-2 text-sm leading-6 text-[#766765]">
+                Create your secure account to begin your Amirtha Yogam journey.
               </p>
             </div>
 
@@ -571,7 +541,7 @@ export default function RegisterPage() {
                   Registered successfully!
                 </h3>
 
-                <p className="mt-3 text-sm text-white/55">
+                <p className="mt-3 text-sm text-[#766765]">
                   Your account has been created successfully.
                 </p>
 
@@ -647,116 +617,25 @@ export default function RegisterPage() {
                     />
                   </div>
 
-                  <div>
-                    <label className={labelClass}>Profile For</label>
-                    <select
-                      value={authForm.gender}
-                      onChange={(e) =>
-                        setAuthForm({ ...authForm, gender: e.target.value })
-                      }
-                      className={selectClass}
-                    >
-                      <option value="Bride">Bride</option>
-                      <option value="Groom">Groom</option>
-                    </select>
-                  </div>
 
-                  <div>
-                    <label className={labelClass}>Marital Status</label>
-                    <select
-                      value={authForm.marital_status}
-                      onChange={(e) =>
-                        setAuthForm({ ...authForm, marital_status: e.target.value })
-                      }
-                      className={selectClass}
-                    >
-                      <option value="Never Married">Never Married</option>
-                      <option value="Divorced">Divorced</option>
-                      <option value="Widowed">Widowed</option>
-                    </select>
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className={labelClass}>Profile Created By</label>
-                    <select
-                      value={authForm.profile_created_by}
-                      onChange={(e) =>
-                        setAuthForm({ ...authForm, profile_created_by: e.target.value })
-                      }
-                      className={selectClass}
-                    >
-                      <option value="Self">Self</option>
-                      <option value="Parent">Parent</option>
-                      <option value="Sibling">Sibling</option>
-                      <option value="Guardian">Guardian</option>
-                      <option value="Relative">Relative</option>
-                    </select>
-                  </div>
-
-                  {/* Mandatory primary registration photo */}
-                  <div className="sm:col-span-2 rounded-2xl border border-[#ead9c5] bg-white/70 p-5">
-                    <label className={labelClass}>
-                      Primary Profile Photo *
-                    </label>
-
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      required
-                      onChange={(e) => {
-                        const file = e.target.files?.[0] || null;
-
-                        if (!file) {
-                          setPrimaryPhoto(null);
-                          return;
-                        }
-
-                        if (
-                          !["image/jpeg", "image/png", "image/webp"].includes(file.type)
-                        ) {
-                          setMsg("Only JPG, PNG and WEBP photos are allowed.");
-                          e.target.value = "";
-                          setPrimaryPhoto(null);
-                          return;
-                        }
-
-                        if (file.size > 5 * 1024 * 1024) {
-                          setMsg("Photo must be smaller than 5 MB.");
-                          e.target.value = "";
-                          setPrimaryPhoto(null);
-                          return;
-                        }
-
-                        setMsg("");
-                        setPrimaryPhoto(file);
-                      }}
-                      className="block w-full text-sm text-[#655454]"
-                    />
-
-                    <p className="mt-2 text-xs text-[#8b1e2d]">
-                      Upload one clear profile photo. JPG, PNG or WEBP, maximum 5 MB.
-                    </p>
-
-                    {primaryPhoto && (
-                      <p className="mt-2 text-xs font-semibold text-green-700">
-                        Selected: {primaryPhoto.name}
-                      </p>
-                    )}
-                  </div>
                 </div>
 
                 <div className="border-t border-white/10 pt-6">
                   <button
                     type="submit"
-                    disabled={loading || !primaryPhoto}
+                    disabled={loading}
                     className="gold-button w-full rounded-xl py-4 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {loading ? "Creating Account..." : "Create Account"}
                   </button>
 
-                  <p className="mt-4 text-center text-xs text-white/40">
-                    By registering, you agree to our terms and conditions.
-                  </p>
+                  <div className="mt-5 flex items-center gap-3 text-[11px] font-medium tracking-wide text-[#8b7d79]">
+                    <span className="h-px flex-1 bg-[#eadfd4]" />OR CONTINUE WITH<span className="h-px flex-1 bg-[#eadfd4]" />
+                  </div>
+                  <button type="button" onClick={() => setMsg("Google sign-in connection is not configured yet. You can create an account using the form above.")} className="mt-4 flex w-full items-center justify-center gap-3 rounded-full border border-[#e7ddd5] bg-white py-3 text-sm font-semibold text-[#514144] transition hover:border-[#c9ad83] hover:bg-[#fffdfa]">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#eee] font-bold text-[#4285F4]">G</span>Continue with Google
+                  </button>
+                  <p className="mt-4 text-center text-xs text-[#8b7d79]">By registering, you agree to our terms and conditions.</p>
                 </div>
               </form>
             )}
@@ -765,15 +644,15 @@ export default function RegisterPage() {
 
         {/* Login */}
         {tab === "login" && (
-          <section className="luxury-card card-entrance rounded-[2rem] p-6 sm:p-10">
+          <section className="luxury-card card-entrance rounded-b-[1.5rem] border-t-0 p-6 sm:p-8">
             <div className="mb-8">
-              <p className="text-xs font-semibold uppercase tracking-[.22em] text-[#d9b56d]">
+              <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#8b1e2d]">
                 Welcome back
               </p>
-              <h2 className="mt-3 font-serif text-3xl font-bold text-white">
-                Member Sign In
+              <h2 className="mt-2 font-serif text-2xl font-bold text-white">
+                Sign In to Amirtha Yogam
               </h2>
-              <p className="mt-3 text-sm text-white/55">
+              <p className="mt-3 text-sm text-[#766765]">
                 Sign in to continue your matrimonial journey.
               </p>
             </div>
@@ -814,13 +693,20 @@ export default function RegisterPage() {
               >
                 {loading ? "Signing In..." : "Sign In"}
               </button>
+              <div className="flex items-center gap-3 py-1 text-[11px] font-medium tracking-wide text-[#8b7d79]">
+                <span className="h-px flex-1 bg-[#eadfd4]" />OR CONTINUE WITH<span className="h-px flex-1 bg-[#eadfd4]" />
+              </div>
+              <button type="button" onClick={() => setMsg("Google sign-in connection is not configured yet. Email and password sign-in are available.")} className="flex w-full items-center justify-center gap-3 rounded-full border border-[#e7ddd5] bg-white py-3 text-sm font-semibold text-[#514144] transition hover:border-[#c9ad83] hover:bg-[#fffdfa]">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#eee] font-bold text-[#4285F4]">G</span>Continue with Google
+              </button>
+              <p className="text-center text-[11px] leading-5 text-[#8b7d79]">Your account details are protected. Never share your password with anyone.</p>
             </form>
           </section>
         )}
 
         {/* Profile Wizard */}
         {tab === "wizard" && (
-          <section className="luxury-card card-entrance rounded-[2rem] p-6 sm:p-10">
+          <section className="luxury-card card-entrance rounded-b-[1.5rem] border-t-0 p-6 sm:p-8">
             <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[.2em] text-[#d9b56d]">
@@ -1279,12 +1165,12 @@ export default function RegisterPage() {
         )}
 
         {/* Footer */}
-        <footer className="mt-8 text-center">
+        {tab === "wizard" && <footer className="mt-8 text-center">
           <div className="mx-auto mb-4 h-px w-24 bg-gradient-to-r from-transparent via-[#d9b56d]/50 to-transparent" />
           <p className="text-xs tracking-wide text-white/35">
             AMIRTHA YOGAM MATRIMONY · A JOURNEY TOGETHER
           </p>
-        </footer>
+        </footer>}
       </div>
     </main>
   );

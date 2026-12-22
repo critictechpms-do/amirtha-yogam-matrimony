@@ -38,9 +38,7 @@ export default function Navbar() {
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-700">
           <Link href="/" className={`hover:text-burgundy transition ${pathname === "/" ? "text-burgundy font-semibold" : ""}`}>Home</Link>
           <Link href="/profiles" className={`hover:text-burgundy transition ${pathname === "/profiles" ? "text-burgundy font-semibold" : ""}`}>Browse Profiles</Link>
-          <Link href="/register" className={`hover:text-burgundy transition ${pathname === "/register" ? "text-burgundy font-semibold" : ""}`}>Register / Profile</Link>
           <Link href="/dashboard" className={`hover:text-burgundy transition ${pathname === "/dashboard" ? "text-burgundy font-semibold" : ""}`}>Dashboard</Link>
-          <Link href="/admin" className={`hover:text-burgundy transition ${pathname === "/admin" ? "text-burgundy font-semibold" : ""}`}>Admin</Link>
         </nav>
 
         <div className="hidden md:flex items-center gap-3">
@@ -64,7 +62,7 @@ export default function Navbar() {
               href="/register"
               className="px-4 py-2 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy-dark transition"
             >
-              Get Started
+              Sign In / Login
             </Link>
           )}
         </div>
@@ -82,9 +80,8 @@ export default function Navbar() {
         <div className="md:hidden border-t border-stone-200 bg-white px-4 py-3 space-y-2 text-sm">
           <Link href="/" onClick={() => setMenuOpen(false)} className="block py-1.5 text-stone-700">Home</Link>
           <Link href="/profiles" onClick={() => setMenuOpen(false)} className="block py-1.5 text-stone-700">Browse Profiles</Link>
-          <Link href="/register" onClick={() => setMenuOpen(false)} className="block py-1.5 text-stone-700">Register / Profile</Link>
           <Link href="/dashboard" onClick={() => setMenuOpen(false)} className="block py-1.5 text-stone-700">Dashboard</Link>
-          <Link href="/admin" onClick={() => setMenuOpen(false)} className="block py-1.5 text-stone-700">Admin</Link>
+          {!loggedIn && <Link href="/register" onClick={() => setMenuOpen(false)} className="block py-1.5 text-burgundy font-semibold">Sign In / Login</Link>}
           {loggedIn && (
             <button onClick={handleLogout} className="w-full text-left py-1.5 text-rose-700 font-semibold">
               Sign Out

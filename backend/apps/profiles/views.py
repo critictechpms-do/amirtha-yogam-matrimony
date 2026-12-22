@@ -4,7 +4,14 @@ import uuid
 
 import cloudinary
 import cloudinary.uploader
-from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
+
+from PIL import (
+    Image,
+    ImageDraw,
+    ImageFont,
+    ImageOps,
+    UnidentifiedImageError,
+)
 
 from django.db import transaction
 from django.db.models import Q
@@ -35,11 +42,24 @@ MAX_PHOTOS_PER_PROFILE = 5
 ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
 
 
-def _approved_photo_payload(profile):
-    photos = list(
-        profile.photos.filter(
+# =====================================================
+# PHOTO SERIALIZATION
+# =====================================================
+
+def _approved_photo_payload(profile, include_pending=False):
+
+    photos_query = profile.photos.all()
+
+    if not include_pending:
+        photos_query = photos_query.filter(
             moderation_status="Approved"
-        ).order_by("-is_primary", "-uploaded_at")
+        )
+
+    photos = list(
+        photos_query.order_by(
+            "-is_primary",
+            "-uploaded_at",
+        )
     )
 
     return [
@@ -47,13 +67,22 @@ def _approved_photo_payload(profile):
             "id": photo.id,
             "image_url": photo.image_url,
             "is_primary": photo.is_primary,
+            "moderation_status": photo.moderation_status,
         }
         for photo in photos
     ]
 
 
-def serialize_profile_summary(profile):
-    photos = _approved_photo_payload(profile)
+# =====================================================
+# PROFILE SERIALIZATION
+# =====================================================
+
+def serialize_profile_summary(profile, include_pending=False):
+
+    photos = _approved_photo_payload(
+        profile,
+        include_pending=include_pending,
+    )
 
     primary_photo = next(
         (photo for photo in photos if photo["is_primary"]),
@@ -77,14 +106,19 @@ def serialize_profile_summary(profile):
         "is_verified": profile.is_verified,
         "status": profile.status,
         "primary_photo_url": (
-            primary_photo["image_url"] if primary_photo else None
+            primary_photo["image_url"]
+            if primary_photo else None
         ),
         "photos": photos,
     }
 
 
-def serialize_profile_full(profile):
-    data = serialize_profile_summary(profile)
+def serialize_profile_full(profile, include_pending=False):
+
+    data = serialize_profile_summary(
+        profile,
+        include_pending=include_pending,
+    )
 
     education = getattr(profile, "education", None)
     career = getattr(profile, "career", None)
@@ -98,15 +132,31 @@ def serialize_profile_full(profile):
         ),
         "college": education.college if education else "",
         "occupation": career.occupation if career else "",
-        "income": career.annual_income_range if career else "",
-        "work_location": career.work_location if career else "",
-        "father_occ": family.father_occupation if family else "",
-        "mother_occ": family.mother_occupation if family else "",
-        "family_type": family.family_type if family else "",
-        "family_values": family.family_values if family else "",
-        "native_place": family.native_place if family else "",
+        "income": (
+            career.annual_income_range if career else ""
+        ),
+        "work_location": (
+            career.work_location if career else ""
+        ),
+        "father_occ": (
+            family.father_occupation if family else ""
+        ),
+        "mother_occ": (
+            family.mother_occupation if family else ""
+        ),
+        "family_type": (
+            family.family_type if family else ""
+        ),
+        "family_values": (
+            family.family_values if family else ""
+        ),
+        "native_place": (
+            family.native_place if family else ""
+        ),
         "rasi": horoscope.rasi if horoscope else "",
-        "nakshatra": horoscope.nakshatra if horoscope else "",
+        "nakshatra": (
+            horoscope.nakshatra if horoscope else ""
+        ),
         "lagnam": horoscope.lagnam if horoscope else "",
         "gothram": horoscope.gothram if horoscope else "",
         "preferred_location": (
@@ -120,19 +170,22 @@ def serialize_profile_full(profile):
     return data
 
 
+# =====================================================
+# IMAGE PROCESSING AND WATERMARK
+# =====================================================
+
 def make_watermarked_jpeg(uploaded_file):
-    """
-    Validate and resize an uploaded image, add the Amirtha Yogam
-    watermark, and return the processed JPEG in memory.
-    """
 
     if uploaded_file.size > MAX_PHOTO_BYTES:
-        raise ValueError("Each photo must be 5 MB or smaller.")
+        raise ValueError(
+            "Each photo must be 5 MB or smaller."
+        )
 
     try:
         uploaded_file.seek(0)
 
         with Image.open(uploaded_file) as source:
+
             if source.format not in ALLOWED_IMAGE_FORMATS:
                 raise ValueError(
                     "Only JPG, PNG and WEBP photos are accepted."
@@ -143,7 +196,11 @@ def make_watermarked_jpeg(uploaded_file):
         uploaded_file.seek(0)
 
         with Image.open(uploaded_file) as source:
-            image = ImageOps.exif_transpose(source).convert("RGB")
+
+            image = ImageOps.exif_transpose(
+                source
+            ).convert("RGB")
+
             image.thumbnail(
                 (1800, 1800),
                 Image.Resampling.LANCZOS,
@@ -182,7 +239,10 @@ def make_watermarked_jpeg(uploaded_file):
         text_width = bbox[2] - bbox[0]
         text_height = bbox[3] - bbox[1]
 
-        margin = max(14, image.width // 50)
+        margin = max(
+            14,
+            image.width // 50,
+        )
 
         x = max(
             margin,
@@ -222,19 +282,28 @@ def make_watermarked_jpeg(uploaded_file):
         return output
 
     except (UnidentifiedImageError, OSError) as exc:
+
         raise ValueError(
             "The uploaded file is not a valid supported image."
         ) from exc
 
     finally:
+
         try:
             uploaded_file.seek(0)
         except Exception:
             pass
 
 
+# =====================================================
+# PROFILE PHOTO UPLOAD
+# =====================================================
+
 class ProfilePhotoUploadView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+
+    permission_classes = [
+        permissions.IsAuthenticated
+    ]
 
     parser_classes = [
         MultiPartParser,
@@ -268,13 +337,14 @@ class ProfilePhotoUploadView(APIView):
                 {
                     "detail": (
                         "Choose at least one photo. "
-                        "Use the 'photos' field."
+                        "Use the photos field."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         if len(uploads) > MAX_PHOTOS_PER_PROFILE:
+
             return Response(
                 {
                     "detail": (
@@ -288,10 +358,11 @@ class ProfilePhotoUploadView(APIView):
         current_count = profile.photos.count()
 
         if current_count + len(uploads) > MAX_PHOTOS_PER_PROFILE:
+
             return Response(
                 {
                     "detail": (
-                        f"A profile can have a maximum of "
+                        "A profile can have a maximum of "
                         f"{MAX_PHOTOS_PER_PROFILE} photos."
                     )
                 },
@@ -305,6 +376,7 @@ class ProfilePhotoUploadView(APIView):
             and config.api_key
             and config.api_secret
         ):
+
             return Response(
                 {
                     "detail": (
@@ -316,11 +388,15 @@ class ProfilePhotoUploadView(APIView):
             )
 
         created = []
+        uploaded_public_ids = []
 
         try:
+
             for uploaded in uploads:
 
-                processed = make_watermarked_jpeg(uploaded)
+                processed = make_watermarked_jpeg(
+                    uploaded
+                )
 
                 result = cloudinary.uploader.upload(
                     processed,
@@ -340,22 +416,16 @@ class ProfilePhotoUploadView(APIView):
                         "Cloudinary did not return the expected file details."
                     )
 
-                try:
-                    photo = ProfilePhoto.objects.create(
-                        profile=profile,
-                        image_url=image_url,
-                        is_primary=(
-                            current_count == 0 and not created
-                        ),
-                        moderation_status="Pending",
-                    )
+                uploaded_public_ids.append(public_id)
 
-                except Exception:
-                    cloudinary.uploader.destroy(
-                        public_id,
-                        resource_type="image",
-                    )
-                    raise
+                photo = ProfilePhoto.objects.create(
+                    profile=profile,
+                    image_url=image_url,
+                    is_primary=(
+                        current_count == 0 and not created
+                    ),
+                    moderation_status="Pending",
+                )
 
                 created.append({
                     "id": photo.id,
@@ -371,6 +441,15 @@ class ProfilePhotoUploadView(APIView):
                     pk=item["id"]
                 ).delete()
 
+            for public_id in uploaded_public_ids:
+                try:
+                    cloudinary.uploader.destroy(
+                        public_id,
+                        resource_type="image",
+                    )
+                except Exception:
+                    pass
+
             return Response(
                 {"detail": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -382,6 +461,15 @@ class ProfilePhotoUploadView(APIView):
                 ProfilePhoto.objects.filter(
                     pk=item["id"]
                 ).delete()
+
+            for public_id in uploaded_public_ids:
+                try:
+                    cloudinary.uploader.destroy(
+                        public_id,
+                        resource_type="image",
+                    )
+                except Exception:
+                    pass
 
             return Response(
                 {
@@ -409,7 +497,12 @@ class ProfilePhotoUploadView(APIView):
         )
 
 
+# =====================================================
+# PROFILE LIST AND CREATE / UPDATE
+# =====================================================
+
 class ProfileListCreateView(APIView):
+
     permission_classes = [
         permissions.IsAuthenticatedOrReadOnly
     ]
@@ -419,7 +512,10 @@ class ProfileListCreateView(APIView):
         queryset = (
             CustomerProfile.objects
             .filter(status="Approved")
-            .select_related("education", "career")
+            .select_related(
+                "education",
+                "career",
+            )
             .prefetch_related("photos")
             .order_by("-created_at")
         )
@@ -465,50 +561,158 @@ class ProfileListCreateView(APIView):
 
         data = request.data
 
-        existing = CustomerProfile.objects.filter(
-            user=request.user
-        ).first()
+        existing = (
+            CustomerProfile.objects
+            .select_for_update()
+            .filter(user=request.user)
+            .first()
+        )
 
-        code = (
+        is_new = existing is None
+
+        profile_code = (
             existing.profile_code
             if existing
             else f"AY-{uuid.uuid4().hex[:6].upper()}"
         )
 
-        profile, _ = CustomerProfile.objects.update_or_create(
-            user=request.user,
-            defaults={
-                "profile_code": code,
-                "display_name": data.get(
-                    "full_name",
-                    request.user.first_name or "Member",
-                ),
-                "gender": data.get("gender", "Bride"),
-                "age": int(data.get("age", 26)),
-                "height_cm": int(data.get("height_cm", 165)),
-                "marital_status": data.get(
-                    "marital_status",
-                    "Never Married",
-                ),
-                "mother_tongue": data.get(
-                    "mother_tongue",
-                    "Tamil",
-                ),
-                "religion": data.get("religion", "Hindu"),
-                "community": data.get("community", ""),
-                "location": data.get(
+        try:
+
+            age = int(
+                data.get(
+                    "age",
+                    existing.age if existing else 26,
+                )
+            )
+
+            height_cm = int(
+                data.get(
+                    "height_cm",
+                    existing.height_cm if existing else 165,
+                )
+            )
+
+        except (TypeError, ValueError):
+
+            return Response(
+                {
+                    "detail": (
+                        "Age and height must be valid numbers."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if (
+            age < 18
+            or age > 100
+            or height_cm < 100
+            or height_cm > 250
+        ):
+
+            return Response(
+                {
+                    "detail": (
+                        "Enter a valid age (18+) and height."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        defaults = {
+
+            "profile_code": profile_code,
+
+            "display_name": (
+                data.get("display_name")
+                or data.get("full_name")
+                or (
+                    existing.display_name
+                    if existing
+                    else request.user.first_name or "Member"
+                )
+            ),
+
+            "gender": data.get(
+                "gender",
+                existing.gender if existing
+                else request.user.gender or "Bride",
+            ),
+
+            "age": age,
+            "height_cm": height_cm,
+
+            "marital_status": data.get(
+                "marital_status",
+                existing.marital_status if existing
+                else request.user.marital_status or "Never Married",
+            ),
+
+            "mother_tongue": data.get(
+                "mother_tongue",
+                existing.mother_tongue if existing else "Tamil",
+            ),
+
+            "religion": data.get(
+                "religion",
+                existing.religion if existing else "Hindu",
+            ),
+
+            "community": data.get(
+                "community",
+                existing.community if existing else "",
+            ),
+
+            "location": data.get(
+                "location",
+                data.get(
                     "work_location",
-                    "Chennai",
+                    existing.location if existing else "Chennai",
                 ),
-                "status": "Pending Approval",
-            },
+            ),
+        }
+
+        if is_new:
+
+            defaults["status"] = "Pending Approval"
+
+            profile = CustomerProfile.objects.create(
+                user=request.user,
+                **defaults,
+            )
+
+        else:
+
+            # Never reset an existing approval status.
+            for field, value in defaults.items():
+                setattr(existing, field, value)
+
+            existing.save()
+            profile = existing
+
+        request.user.first_name = profile.display_name
+        request.user.gender = profile.gender
+        request.user.marital_status = profile.marital_status
+
+        request.user.save(
+            update_fields=[
+                "first_name",
+                "gender",
+                "marital_status",
+            ]
         )
 
         EducationDetails.objects.update_or_create(
             profile=profile,
             defaults={
-                "highest_education": data.get("education", ""),
-                "college": data.get("college", ""),
+                "highest_education": data.get(
+                    "education",
+                    "",
+                ),
+                "college": data.get(
+                    "college",
+                    "",
+                ),
             },
         )
 
@@ -527,10 +731,7 @@ class ProfileListCreateView(APIView):
                 "father_occupation": data.get("father_occ", ""),
                 "mother_occupation": data.get("mother_occ", ""),
                 "family_type": data.get("family_type", "Nuclear"),
-                "family_values": data.get(
-                    "family_values",
-                    "Traditional",
-                ),
+                "family_values": data.get("family_values", "Traditional"),
                 "native_place": data.get("native_place", ""),
             },
         )
@@ -548,13 +749,13 @@ class ProfileListCreateView(APIView):
         PartnerPreferences.objects.update_or_create(
             profile=profile,
             defaults={
-                "preferred_location": data.get(
-                    "pref_location",
-                    "Chennai",
+                "preferred_location": (
+                    data.get("preferred_location")
+                    or data.get("pref_location", "Chennai")
                 ),
-                "expectations": data.get(
-                    "pref_expectations",
-                    "",
+                "expectations": (
+                    data.get("expectations")
+                    or data.get("pref_expectations", "")
                 ),
             },
         )
@@ -563,13 +764,25 @@ class ProfileListCreateView(APIView):
             {
                 "profile_code": profile.profile_code,
                 "status": profile.status,
+                "created": is_new,
             },
-            status=status.HTTP_201_CREATED,
+            status=(
+                status.HTTP_201_CREATED
+                if is_new
+                else status.HTTP_200_OK
+            ),
         )
 
 
+# =====================================================
+# MY PROFILE
+# =====================================================
+
 class MyProfileView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+
+    permission_classes = [
+        permissions.IsAuthenticated
+    ]
 
     def get(self, request):
 
@@ -588,15 +801,27 @@ class MyProfileView(APIView):
         )
 
         if not profile:
-            return Response({"profile": None})
+            return Response({
+                "profile": None
+            })
 
         return Response({
-            "profile": serialize_profile_full(profile)
+            "profile": serialize_profile_full(
+                profile,
+                include_pending=True,
+            )
         })
 
 
+# =====================================================
+# PROFILE DETAIL AND SUBSCRIPTION UNLOCK
+# =====================================================
+
 class ProfileDetailUnlockView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+
+    permission_classes = [
+        permissions.IsAuthenticated
+    ]
 
     def get(self, request, profile_code):
 
@@ -618,22 +843,25 @@ class ProfileDetailUnlockView(APIView):
         )
 
         if not profile:
+
             return Response(
                 {
                     "detail": (
                         "Profile not found or not approved."
                     )
                 },
-                status=404,
+                status=status.HTTP_404_NOT_FOUND,
             )
 
         try:
+
             usage = unlock_profile_for_user(
                 request.user,
                 profile,
             )
 
         except QuotaExceededError as exc:
+
             return Response(
                 {
                     "detail": str(exc),

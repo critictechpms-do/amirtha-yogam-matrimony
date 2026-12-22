@@ -102,68 +102,25 @@ export async function apiRequest<T>(
 // Authentication
 
 export async function registerUser(
-  payload: Record<string, unknown> & { photo: File }
+  payload: Record<string, unknown>
 ) {
-  if (!payload.photo) {
-    throw new Error("Please select a primary profile photo.");
-  }
-
-  if (!(payload.photo instanceof File)) {
-    throw new Error("Please select a valid profile photo.");
-  }
-
-  if (payload.photo.size > 5 * 1024 * 1024) {
-    throw new Error("Primary photo must be smaller than 5 MB.");
-  }
-
-  if (
-    !["image/jpeg", "image/png", "image/webp"].includes(payload.photo.type)
-  ) {
-    throw new Error("Only JPG, PNG and WEBP photos are allowed.");
-  }
-
-  const formData = new FormData();
-
-  Object.entries(payload).forEach(([key, value]) => {
-    if (value === undefined || value === null) return;
-
-    if (value instanceof File) {
-      formData.append(key, value);
-    } else {
-      formData.append(key, String(value));
-    }
-  });
-
   const res = await fetch(`${API_BASE}/auth/register/`, {
     method: "POST",
-    body: formData,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
     const text = await res.text();
     let message = text;
-
     try {
       const parsed = JSON.parse(text);
       message = parsed.detail || parsed.error || text;
     } catch {}
-
     throw new Error(message || `Registration failed (${res.status})`);
   }
 
-  return res.json() as Promise<{
-    id: number;
-    email: string;
-    otp_sent: boolean;
-    detail: string;
-  }>;
-}
-
-export async function verifyOtp(mobile_number: string, otp: string) {
-  return apiRequest<{ verified: boolean }>("/auth/verify-otp/", {
-    method: "POST",
-    body: JSON.stringify({ mobile_number, otp }),
-  });
+  return res.json() as Promise<{ id: number; email: string; otp_sent: boolean; detail: string }>;
 }
 
 export async function loginUser(email: string, password: string) {
