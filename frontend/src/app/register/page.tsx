@@ -11,9 +11,36 @@ import {
   getAccessToken,
   getMe,
   clearTokens,
+  socialLogin,
 } from "@/lib/api";
 
 type Tab = "register" | "login" | "wizard";
+
+type GoogleTokenResponse = {
+  access_token?: string;
+  error?: string;
+  error_description?: string;
+};
+
+type GoogleTokenClient = {
+  requestAccessToken: (options?: { prompt?: string }) => void;
+};
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        oauth2?: {
+          initTokenClient: (options: {
+            client_id: string;
+            scope: string;
+            callback: (response: GoogleTokenResponse) => void;
+          }) => GoogleTokenClient;
+        };
+      };
+    };
+  }
+}
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -65,8 +92,92 @@ export default function RegisterPage() {
   }, []);
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googleReady, setGoogleReady] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
   const [registrationSuccess, setRegistrationSuccess] = useState(false);
+
+  useEffect(() => {
+    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+
+    if (!clientId) {
+      setMsg("Google sign-in is not configured. Please use email and password.");
+      return;
+    }
+
+    if (window.google?.accounts?.oauth2) {
+      setGoogleReady(true);
+      return;
+    }
+
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]'
+    );
+
+    const script = existingScript ?? document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+
+    const handleLoad = () => setGoogleReady(true);
+    const handleError = () =>
+      setMsg("Google sign-in could not load. Please try email and password.");
+
+    script.addEventListener("load", handleLoad);
+    script.addEventListener("error", handleError);
+
+    if (!existingScript) document.head.appendChild(script);
+    else if (window.google?.accounts?.oauth2) setGoogleReady(true);
+
+    return () => {
+      script.removeEventListener("load", handleLoad);
+      script.removeEventListener("error", handleError);
+    };
+  }, []);
+
+  async function handleGoogleLogin() {
+    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    const tokenClientFactory = window.google?.accounts?.oauth2?.initTokenClient;
+
+    if (!clientId || !tokenClientFactory) {
+      setMsg("Google sign-in is not ready. Please refresh or use email and password.");
+      return;
+    }
+
+    if (loading) return;
+
+    setLoading(true);
+    setMsg("");
+
+    try {
+      const accessToken = await new Promise<string>((resolve, reject) => {
+        const tokenClient = tokenClientFactory({
+          client_id: clientId,
+          scope: "openid email profile",
+          callback: (response) => {
+            if (response.error || !response.access_token) {
+              reject(new Error(response.error_description || response.error || "Google sign-in was cancelled."));
+              return;
+            }
+            resolve(response.access_token);
+          },
+        });
+
+        tokenClient.requestAccessToken({ prompt: "select_account" });
+      });
+
+      await socialLogin("google", accessToken);
+      setIsAuthenticated(true);
+      router.push("/dashboard");
+    } catch (err) {
+      setMsg(
+        err instanceof Error
+          ? err.message
+          : "Google sign-in failed. Please try again or use email and password."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
 
   const [authForm, setAuthForm] = useState({
     full_name: "",
@@ -632,8 +743,8 @@ export default function RegisterPage() {
                   <div className="mt-5 flex items-center gap-3 text-[11px] font-medium tracking-wide text-[#8b7d79]">
                     <span className="h-px flex-1 bg-[#eadfd4]" />OR CONTINUE WITH<span className="h-px flex-1 bg-[#eadfd4]" />
                   </div>
-                  <button type="button" onClick={() => setMsg("Google sign-in connection is not configured yet. You can create an account using the form above.")} className="mt-4 flex w-full items-center justify-center gap-3 rounded-full border border-[#e7ddd5] bg-white py-3 text-sm font-semibold text-[#514144] transition hover:border-[#c9ad83] hover:bg-[#fffdfa]">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#eee] font-bold text-[#4285F4]">G</span>Continue with Google
+                  <button type="button" onClick={handleGoogleLogin} disabled={loading || !googleReady} className="mt-4 flex w-full items-center justify-center gap-3 rounded-full border border-[#e7ddd5] bg-white py-3 text-sm font-semibold text-[#514144] transition hover:border-[#c9ad83] hover:bg-[#fffdfa] disabled:cursor-not-allowed disabled:opacity-60">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#eee] font-bold text-[#4285F4]">G</span>{loading ? "Connecting..." : googleReady ? "Continue with Google" : "Loading Google..."}
                   </button>
                   <p className="mt-4 text-center text-xs text-[#8b7d79]">By registering, you agree to our terms and conditions.</p>
                 </div>
@@ -696,8 +807,8 @@ export default function RegisterPage() {
               <div className="flex items-center gap-3 py-1 text-[11px] font-medium tracking-wide text-[#8b7d79]">
                 <span className="h-px flex-1 bg-[#eadfd4]" />OR CONTINUE WITH<span className="h-px flex-1 bg-[#eadfd4]" />
               </div>
-              <button type="button" onClick={() => setMsg("Google sign-in connection is not configured yet. Email and password sign-in are available.")} className="flex w-full items-center justify-center gap-3 rounded-full border border-[#e7ddd5] bg-white py-3 text-sm font-semibold text-[#514144] transition hover:border-[#c9ad83] hover:bg-[#fffdfa]">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#eee] font-bold text-[#4285F4]">G</span>Continue with Google
+              <button type="button" onClick={handleGoogleLogin} disabled={loading || !googleReady} className="flex w-full items-center justify-center gap-3 rounded-full border border-[#e7ddd5] bg-white py-3 text-sm font-semibold text-[#514144] transition hover:border-[#c9ad83] hover:bg-[#fffdfa] disabled:cursor-not-allowed disabled:opacity-60">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#eee] font-bold text-[#4285F4]">G</span>{loading ? "Connecting..." : googleReady ? "Continue with Google" : "Loading Google..."}
               </button>
               <p className="text-center text-[11px] leading-5 text-[#8b7d79]">Your account details are protected. Never share your password with anyone.</p>
             </form>

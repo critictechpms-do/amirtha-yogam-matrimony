@@ -270,6 +270,7 @@ REST_AUTH = {
 CORS_ALLOWED_ORIGINS = [
     "https://amirthayogam.com",
     "https://www.amirthayogam.com",
+    "https://critictechpms-do.github.io",
 ]
 
 frontend_url = os.environ.get("FRONTEND_URL", "").strip()
@@ -287,6 +288,7 @@ CSRF_TRUSTED_ORIGINS = [
     "https://amirthayogam.com",
     "https://www.amirthayogam.com",
     "https://api.amirthayogam.com",
+    "https://critictechpms-do.github.io",
 ]
 
 # --------------------------------------------------

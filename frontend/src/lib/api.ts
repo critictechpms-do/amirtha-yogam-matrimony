@@ -120,7 +120,12 @@ export async function registerUser(
     throw new Error(message || `Registration failed (${res.status})`);
   }
 
-  return res.json() as Promise<{ id: number; email: string; otp_sent: boolean; detail: string }>;
+  return res.json() as Promise<{
+    id: number;
+    email: string;
+    otp_sent: boolean;
+    detail: string;
+  }>;
 }
 
 export async function loginUser(email: string, password: string) {
@@ -152,13 +157,36 @@ export async function socialLogin(
   provider: "google" | "facebook",
   accessToken: string
 ) {
-  return apiRequest<{ access?: string; refresh?: string }>(
-    `/auth/${provider}/`,
-    {
-      method: "POST",
-      body: JSON.stringify({ access_token: accessToken }),
-    }
-  );
+  const res = await fetch(`${API_BASE}/auth/${provider}/`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      access_token: accessToken,
+    }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    const message =
+      data.detail ||
+      data.error ||
+      data.non_field_errors?.[0] ||
+      "Social sign-in failed. Please try again.";
+
+    throw new Error(
+      typeof message === "string" ? message : JSON.stringify(message)
+    );
+  }
+
+  if (!data.access) {
+    throw new Error("The server did not return an access token.");
+  }
+
+  setTokens(data.access, data.refresh);
+  return data;
 }
 
 // Profile interfaces
