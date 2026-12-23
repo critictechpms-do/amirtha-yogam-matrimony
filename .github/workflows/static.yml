@@ -36,6 +36,8 @@ jobs:
 
       - name: Build Next.js static website
         working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_URL: https://amirtha-yogam-9fd7eb36b014.herokuapp.com/api
         run: npm run build
 
       - name: Upload static website
