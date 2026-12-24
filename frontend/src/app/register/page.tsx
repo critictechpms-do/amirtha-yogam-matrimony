@@ -617,11 +617,25 @@ export default function RegisterPage() {
             className={`mx-5 mt-4 rounded-xl border p-3 text-sm ${
               registrationSuccess
                 ? "border-[#8b1e2d]/20 bg-[#8b1e2d]/[0.05] text-[#8b1e2d]"
-                : "border-[#d9b56d]/30 bg-[#d9b56d]/10 text-[#6b4a20]"
+                : "border-blue-200 bg-blue-50 text-blue-800"
             }`}
           >
             <div className="flex items-center gap-3">
-              <span className="text-xl">{registrationSuccess ? "✓" : "✦"}</span>
+              {registrationSuccess ? (
+                <span className="text-xl text-[#8b1e2d]">✓</span>
+              ) : (
+                <svg
+                  className="h-5 w-5 shrink-0 text-blue-600"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 16v-4M12 8h.01" />
+                </svg>
+              )}
               <span>{msg}</span>
             </div>
           </div>
