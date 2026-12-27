@@ -2,13 +2,15 @@ import type { NextConfig } from "next";
 
 const repoName = "amirtha-yogam-matrimony";
 
-const nextConfig: NextConfig = {
-  output: "export",
+const isGitHubActions = process.env.GITHUB_ACTIONS === "true";
 
-  basePath: process.env.GITHUB_ACTIONS ? `/${repoName}` : "",
+const nextConfig: NextConfig = {
+  ...(isGitHubActions ? { output: "export" as const } : {}),
+
+  basePath: isGitHubActions ? `/${repoName}` : "",
 
   env: {
-    NEXT_PUBLIC_BASE_PATH: process.env.GITHUB_ACTIONS
+    NEXT_PUBLIC_BASE_PATH: isGitHubActions
       ? `/${repoName}`
       : "",
   },
