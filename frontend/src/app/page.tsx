@@ -38,11 +38,10 @@ interface PlanItem {
   validity_days: number;
 }
 
-// GitHub Pages serves this project from /amirtha-yogam-matrimony/.
-// Keep local development image paths unchanged.
-const imageBasePath =
-  process.env.NEXT_PUBLIC_IMAGE_BASE_PATH ??
-  (process.env.NODE_ENV === "production" ? "/amirtha-yogam-matrimony" : "");
+// The Next.js config sets NEXT_PUBLIC_BASE_PATH to the GitHub Pages
+// repository prefix only during GitHub Actions builds. On Heroku and
+// custom domains it is an empty string, so public images load from /images.
+const imageBasePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 const FALLBACK_PLANS: PlanItem[] = [
   { id: 1, name: "Free Registration", price_inr: 0, profile_view_limit: 0, validity_days: 365 },
