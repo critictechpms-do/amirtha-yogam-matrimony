@@ -1,20 +1,26 @@
 
+import os
 import secrets
 import time
 
-from django.contrib.auth.hashers import make_password, check_password
+from django.contrib.auth.hashers import check_password
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from rest_framework import permissions, status
+from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import User
+from .models import User, IDDocument
 
 
 OTP_EXPIRY_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
+
+ALLOWED_ID_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"]
+MAX_ID_DOCUMENT_SIZE = 5 * 1024 * 1024
 
 
 def otp_cache_key(mobile):
@@ -53,11 +59,7 @@ class RegisterView(APIView):
             )
 
         valid_created_by = [
-            "Self",
-            "Parent",
-            "Guardian",
-            "Sibling",
-            "Relative",
+            "Self", "Parent", "Guardian", "Sibling", "Relative"
         ]
 
         if created_by not in valid_created_by:
@@ -149,7 +151,11 @@ class VerifyOTPView(APIView):
         if challenge["attempts"] >= OTP_MAX_ATTEMPTS:
             cache.delete(key)
             return Response(
-                {"detail": "Too many incorrect attempts. Please register again."},
+                {
+                    "detail": (
+                        "Too many incorrect attempts. Please register again."
+                    )
+                },
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
 
@@ -159,7 +165,11 @@ class VerifyOTPView(APIView):
             if challenge["attempts"] >= OTP_MAX_ATTEMPTS:
                 cache.delete(key)
                 return Response(
-                    {"detail": "Too many incorrect attempts. Please register again."},
+                    {
+                        "detail": (
+                            "Too many incorrect attempts. Please register again."
+                        )
+                    },
                     status=status.HTTP_429_TOO_MANY_REQUESTS,
                 )
 
@@ -177,7 +187,6 @@ class VerifyOTPView(APIView):
 
         user.is_mobile_verified = True
         user.save(update_fields=["is_mobile_verified"])
-
         cache.delete(key)
 
         return Response({
@@ -186,11 +195,120 @@ class VerifyOTPView(APIView):
         })
 
 
+class IDDocumentUploadView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        document_type = request.data.get("document_type")
+        uploaded_file = request.FILES.get("document_file")
+
+        valid_types = dict(IDDocument.DOCUMENT_TYPE_CHOICES)
+
+        if document_type not in valid_types:
+            return Response(
+                {"detail": "Select a valid ID document type."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not uploaded_file:
+            return Response(
+                {"detail": "Please upload your ID document."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        extension = os.path.splitext(uploaded_file.name)[1].lower().lstrip(".")
+
+        if extension not in ALLOWED_ID_EXTENSIONS:
+            return Response(
+                {"detail": "Only PDF, JPG, JPEG and PNG files are allowed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if uploaded_file.size > MAX_ID_DOCUMENT_SIZE:
+            return Response(
+                {"detail": "Maximum document size is 5 MB."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        existing = IDDocument.objects.filter(user=request.user).first()
+
+        if existing and existing.status in ["Pending", "Approved"]:
+            return Response(
+                {
+                    "detail": (
+                        "Your document is already submitted or verified. "
+                        "You cannot upload another document at this time."
+                    ),
+                    "verification_status": existing.status,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            if existing:
+                old_file = existing.document_file
+
+                existing.document_type = document_type
+                existing.document_file = uploaded_file
+                existing.status = "Pending"
+                existing.rejection_reason = ""
+                existing.reviewed_at = None
+                existing.reviewed_by = None
+                existing.save()
+
+                if old_file:
+                    old_file.delete(save=False)
+
+                document = existing
+            else:
+                document = IDDocument.objects.create(
+                    user=request.user,
+                    document_type=document_type,
+                    document_file=uploaded_file,
+                    status="Pending",
+                )
+
+        except (ValidationError, ValueError) as error:
+            return Response(
+                {"detail": str(error)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "detail": "ID document uploaded successfully.",
+                "verification_status": document.status,
+                "document_type": document.document_type,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    def get(self, request):
+        document = IDDocument.objects.filter(user=request.user).first()
+
+        if not document:
+            return Response({
+                "uploaded": False,
+                "verification_status": "Not Submitted",
+            })
+
+        return Response({
+            "uploaded": True,
+            "document_type": document.document_type,
+            "verification_status": document.status,
+            "rejection_reason": document.rejection_reason,
+            "uploaded_at": document.uploaded_at,
+            "reviewed_at": document.reviewed_at,
+        })
+
+
 class MeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         u = request.user
+        document = IDDocument.objects.filter(user=u).first()
 
         return Response({
             "id": u.id,
@@ -203,4 +321,7 @@ class MeView(APIView):
             "is_mobile_verified": u.is_mobile_verified,
             "is_email_verified": u.is_email_verified,
             "is_staff": u.is_staff,
+            "id_verification_status": (
+                document.status if document else "Not Submitted"
+            ),
         })

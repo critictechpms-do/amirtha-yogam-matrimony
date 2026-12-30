@@ -209,6 +209,19 @@ MEDIA_URL = "/media/"
 
 MEDIA_ROOT = BASE_DIR / "media"
 
+# --------------------------------------------------
+# PRIVATE ID DOCUMENT STORAGE
+# --------------------------------------------------
+
+PRIVATE_ID_DOCUMENT_ROOT = Path(
+    os.environ.get(
+        "PRIVATE_ID_DOCUMENT_ROOT",
+        str(BASE_DIR / "private_id_documents"),
+    )
+)
+
+PRIVATE_ID_DOCUMENT_ROOT.mkdir(parents=True, exist_ok=True)
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --------------------------------------------------

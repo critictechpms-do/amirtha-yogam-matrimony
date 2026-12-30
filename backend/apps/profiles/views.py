@@ -21,10 +21,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.subscriptions.services import (
-    QuotaExceededError,
-    unlock_profile_for_user,
-)
+from apps.subscriptions.services import unlock_profile_for_user
 
 from .models import (
     CareerDetails,
@@ -843,37 +840,20 @@ class ProfileDetailUnlockView(APIView):
         )
 
         if not profile:
-
             return Response(
                 {
-                    "detail": (
-                        "Profile not found or not approved."
-                    )
+                    "detail": "Profile not found or not approved."
                 },
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        try:
-
-            usage = unlock_profile_for_user(
-                request.user,
-                profile,
-            )
-
-        except QuotaExceededError as exc:
-
-            return Response(
-                {
-                    "detail": str(exc),
-                    "remaining_views": 0,
-                },
-                status=status.HTTP_403_FORBIDDEN,
-            )
+        # Free access: no membership or payment is required.
+        unlock_profile_for_user(
+            request.user,
+            profile,
+        )
 
         data = serialize_profile_full(profile)
-
-        data["remaining_views"] = (
-            usage.remaining_views if usage else None
-        )
+        data["remaining_views"] = None
 
         return Response(data)

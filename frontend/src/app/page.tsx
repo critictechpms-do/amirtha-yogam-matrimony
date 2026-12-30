@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ArrowRight,
   Award,
@@ -12,7 +12,6 @@ import {
   Footprints,
   Heart,
   HeartHandshake,
-  IndianRupee,
   Lock,
   Music,
   PhoneCall,
@@ -23,32 +22,12 @@ import {
   Sparkles,
   Sun,
 } from "lucide-react";
-import {
-  createSubscriptionOrder,
-  listPlans,
-  submitEnquiry,
-  verifySubscriptionPayment,
-} from "@/lib/api";
-
-interface PlanItem {
-  id: number;
-  name: string;
-  price_inr: number;
-  profile_view_limit: number;
-  validity_days: number;
-}
+import { submitEnquiry } from "@/lib/api";
 
 // The Next.js config sets NEXT_PUBLIC_BASE_PATH to the GitHub Pages
 // repository prefix only during GitHub Actions builds. On Heroku and
 // custom domains it is an empty string, so public images load from /images.
 const imageBasePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-
-const FALLBACK_PLANS: PlanItem[] = [
-  { id: 1, name: "Free Registration", price_inr: 0, profile_view_limit: 0, validity_days: 365 },
-  { id: 2, name: "Amirtha Basic", price_inr: 500, profile_view_limit: 10, validity_days: 90 },
-  { id: 3, name: "Amirtha Premium", price_inr: 1500, profile_view_limit: 35, validity_days: 180 },
-  { id: 4, name: "Amirtha Gold Assisted", price_inr: 3000, profile_view_limit: 100, validity_days: 365 },
-];
 
 const RASI_LIST = [
   { id: "Meenam", ta: "மீனம்", en: "Meenam", lord: "Guru (Jupiter)", stars: "Poorattathi 4, Uthirattathi, Revathi", element: "Water · Neer" },
@@ -151,7 +130,6 @@ const RITUAL_LIST = [
 
 export default function HomePage() {
   const router = useRouter();
-  const [plans, setPlans] = useState<PlanItem[]>(FALLBACK_PLANS);
   const [statusMsg, setStatusMsg] = useState<string>("");
   const [enquiry, setEnquiry] = useState({ name: "", phone: "", subject: "", message: "" });
 
@@ -166,13 +144,6 @@ export default function HomePage() {
   const [searchTongue, setSearchTongue] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
 
-  useEffect(() => {
-    listPlans()
-      .then((res) => {
-        if (res.results?.length) setPlans(res.results);
-      })
-      .catch(() => {});
-  }, []);
 
   const activeKural = KURAL_LIST.find((k) => k.id === selectedKuralId) || KURAL_LIST[0];
   const activeRitual = RITUAL_LIST.find((r) => r.id === selectedRitualId) || RITUAL_LIST[0];
@@ -214,22 +185,6 @@ export default function HomePage() {
     router.push(qs ? `/profiles?${qs}` : "/profiles");
   }
 
-  async function handleBuyPlan(plan: PlanItem) {
-    if (plan.price_inr === 0) {
-      router.push("/register");
-      return;
-    }
-    try {
-      setStatusMsg(`Creating order for ${plan.name}...`);
-      const order = await createSubscriptionOrder(plan.id);
-      const verified = await verifySubscriptionPayment({
-        razorpay_order_id: order.order_id,
-      });
-      setStatusMsg(`${verified.plan_name} activated! Remaining views: ${verified.remaining_views}`);
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : "Please sign in first to activate a plan.");
-    }
-  }
 
   async function handleEnquiry(e: React.FormEvent) {
     e.preventDefault();
@@ -351,12 +306,6 @@ export default function HomePage() {
                 <Compass className="w-4 h-4 text-burgundy" />
                 <span>Explore Profiles</span>
               </Link>
-              <a
-                href="#plans"
-                className="px-4 py-3 rounded-xl bg-gold-light/95 border border-gold/55 text-gold-dark font-semibold text-xs sm:text-sm hover:bg-gold-light transition shadow-sm whitespace-nowrap"
-              >
-                Plans from ₹500
-              </a>
             </div>
 
             <div className="pt-2 grid grid-cols-3 gap-3 max-w-lg">
@@ -373,10 +322,10 @@ export default function HomePage() {
                 <div className="text-[11px] text-stone-500 mt-0.5">Jathagam &amp; Rasi ready</div>
               </div>
               <div className="bg-white/95 backdrop-blur rounded-xl p-3 border border-gold/35 shadow-sm luxury-card">
-                <div className="flex items-center gap-1.5 text-gold-dark text-xs font-bold">
-                  <IndianRupee className="w-4 h-4 shrink-0" /> ₹500 Basic
+                <div className="flex items-center gap-1.5 text-emerald-700 text-xs font-bold">
+                  <ShieldCheck className="w-4 h-4 shrink-0" /> Free Access
                 </div>
-                <div className="text-[11px] text-stone-500 mt-0.5">10 unique unlocks</div>
+                <div className="text-[11px] text-stone-500 mt-0.5">Browse approved profiles</div>
               </div>
             </div>
           </div>
@@ -492,7 +441,7 @@ export default function HomePage() {
               <span className="flex items-center gap-2.5"><span className="text-amber-300 text-xs">&#9670;</span> திருக்குறள் நெறிப்படி நம்பிக்கையான சேவை</span>
               <span className="flex items-center gap-2.5"><span className="text-amber-300 text-xs">&#9670;</span> பத்து பொருத்தம் &amp; ஜாதகம் (10 Porutham &amp; Jathagam)</span>
               <span className="flex items-center gap-2.5"><span className="text-amber-300 text-xs">&#9670;</span> Privacy-First Contact Shield</span>
-              <span className="flex items-center gap-2.5"><span className="text-amber-300 text-xs">&#9670;</span> Amirtha Basic ₹500 · 10 Unique Profiles</span>
+              <span className="flex items-center gap-2.5"><span className="text-amber-300 text-xs">&#9670;</span> Free Registration · Browse Approved Profiles</span>
               <span className="flex items-center gap-2.5"><span className="text-amber-300 text-xs">&#9670;</span> Aminjikarai, Chennai · 9176 400 700</span>
             </div>
           ))}
@@ -745,13 +694,13 @@ export default function HomePage() {
           <div className="md:col-span-4 bento-card luxury-card rounded-3xl bg-ivory heritage-pattern p-7 border border-gold/45 shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <div className="w-12 h-12 rounded-2xl bg-gold-light text-gold-dark border border-gold/40 flex items-center justify-center">
-                <IndianRupee className="w-6 h-6" />
+                <ShieldCheck className="w-6 h-6" />
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-burgundy text-white text-[11px] font-bold">₹500 · 90 Days</span>
+              <span className="px-2.5 py-1 rounded-full bg-emerald-700 text-white text-[11px] font-bold">Free</span>
             </div>
-            <h3 className="font-serif-display font-bold text-xl text-charcoal">Fair 10-Profile Quota</h3>
+            <h3 className="font-serif-display font-bold text-xl text-charcoal">Free Profile Access</h3>
             <p className="text-xs sm:text-sm text-stone-600 mt-2 leading-relaxed">
-              Amirtha Basic unlocks 10 unique full profiles. Reopening an already-unlocked profile never deducts a second view.
+              Create your matrimonial profile and browse approved full profiles without purchasing a membership.
             </p>
           </div>
 
@@ -833,7 +782,7 @@ export default function HomePage() {
               </div>
               <div className="p-4 rounded-2xl bg-ivory border border-gold/30 hover:border-gold/70 transition">
                 <div className="font-semibold text-sm text-burgundy flex items-center gap-2"><Shield className="w-4 h-4" /> Strict Contact Privacy</div>
-                <p className="text-xs text-stone-600 mt-1.5">Phone numbers and emails are hidden until unlocked by an active plan.</p>
+                <p className="text-xs text-stone-600 mt-1.5">Phone numbers and emails remain protected. Contact details are shared only through approved mutual-match processes.</p>
               </div>
               <div className="p-4 rounded-2xl bg-ivory border border-gold/30 hover:border-gold/70 transition">
                 <div className="font-semibold text-sm text-burgundy flex items-center gap-2"><PhoneCall className="w-4 h-4" /> Direct Chennai Support</div>
@@ -852,101 +801,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* 9. MEMBERSHIP PLANS */}
-      <section id="plans" className="max-w-7xl mx-auto px-4 sm:px-6 pt-16 space-y-8">
-        <div className="text-center space-y-2">
-          <span className="text-xs font-bold text-burgundy uppercase tracking-widest">Transparent Pricing · No Hidden Fees</span>
-          <h2 className="font-serif-display text-3xl sm:text-4xl font-bold text-charcoal">Simple, Honest Membership Plans</h2>
-          <p className="text-stone-600 text-sm">
-            Start free, create your profile, and choose a package when you are ready to unlock full profile details.
-          </p>
-        </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {plans.map((plan) => {
-            const isPopular = plan.price_inr === 500 || plan.name.toLowerCase().includes("basic");
-            const badge =
-              plan.price_inr === 0
-                ? "Starter"
-                : isPopular
-                  ? "Most Popular"
-                  : plan.price_inr <= 1500
-                    ? "Best Value"
-                    : "Concierge";
-            const features =
-              plan.price_inr === 0
-                ? [
-                    "Create full matrimonial profile",
-                    "Browse approved profile previews",
-                    "Shortlist favorite matches",
-                    "Receive admin verification",
-                  ]
-                : isPopular
-                  ? [
-                      `Unlock up to ${plan.profile_view_limit} unique full profiles`,
-                      "View family, education & horoscope details",
-                      "Express interest & manage shortlist",
-                      "Full member dashboard access",
-                    ]
-                  : plan.price_inr <= 1500
-                    ? [
-                        `Unlock up to ${plan.profile_view_limit} unique full profiles`,
-                        "Priority profile verification badge",
-                        "Direct mutual-match messaging",
-                        "Horoscope PDF download",
-                      ]
-                    : [
-                        `Unlock up to ${plan.profile_view_limit} unique full profiles`,
-                        "Dedicated Chennai relationship assistance",
-                        "Featured placement on homepage",
-                        "Extended 1-year validity",
-                      ];
-            return (
-              <div
-                key={plan.id}
-                className={`bg-white rounded-2xl p-6 border ${isPopular ? "border-burgundy ring-2 ring-burgundy/15" : "border-stone-200"} flex flex-col luxury-card`}
-              >
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${isPopular ? "bg-burgundy-light text-burgundy" : "bg-stone-100 text-stone-700"}`}>
-                    {badge}
-                  </span>
-                </div>
-                <h3 className="font-serif-display font-bold text-xl text-charcoal">{plan.name}</h3>
-                <div className="mt-3 flex items-baseline gap-1">
-                  <span className="font-serif-display font-bold text-3xl text-burgundy">
-                    ₹{plan.price_inr.toLocaleString("en-IN")}
-                  </span>
-                  <span className="text-xs text-stone-500">/ {plan.validity_days} days</span>
-                </div>
-                <p className="text-xs font-medium text-stone-600 mt-1">
-                  {plan.profile_view_limit === 0
-                    ? "Profile previews only"
-                    : `${plan.profile_view_limit} unique full profile views`}
-                </p>
-                <ul className="mt-5 space-y-2.5 text-xs text-stone-600 flex-1">
-                  {features.map((f) => (
-                    <li key={f} className="flex items-start gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  onClick={() => handleBuyPlan(plan)}
-                  className={`mt-6 w-full py-2.5 rounded-xl text-sm font-semibold transition ${
-                    isPopular
-                      ? "bg-burgundy text-white hover:bg-burgundy-dark"
-                      : "border border-burgundy/30 text-burgundy hover:bg-burgundy-light"
-                  }`}
-                >
-                  {plan.price_inr === 0 ? "Register Free" : `Select ₹${plan.price_inr} Plan`}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 10. ENQUIRY FORM */}
+      {/* 9. ENQUIRY FORM */}
       <section className="max-w-3xl mx-auto px-4 sm:px-6 pt-16">
         <div className="zari-card rounded-3xl p-6 sm:p-8 space-y-4">
           <h2 className="font-serif-display text-2xl font-bold text-burgundy">Have a Question? Send an Enquiry</h2>

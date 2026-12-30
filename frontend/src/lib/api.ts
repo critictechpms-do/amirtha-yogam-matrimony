@@ -113,10 +113,12 @@ export async function registerUser(
   if (!res.ok) {
     const text = await res.text();
     let message = text;
+
     try {
       const parsed = JSON.parse(text);
       message = parsed.detail || parsed.error || text;
     } catch {}
+
     throw new Error(message || `Registration failed (${res.status})`);
   }
 
@@ -150,6 +152,7 @@ export async function getMe() {
     gender: string;
     is_mobile_verified: boolean;
     is_staff: boolean;
+    id_verification_status?: string;
   }>("/auth/me/");
 }
 
@@ -231,7 +234,6 @@ export interface ProfileFull extends ProfileSummary {
   gothram: string;
   preferred_location: string;
   expectations: string;
-  remaining_views?: number | null;
 }
 
 // Profile listing and management
@@ -321,6 +323,91 @@ export async function unlockProfile(profileCode: string) {
   return apiRequest<ProfileFull>(`/profiles/${profileCode}/`);
 }
 
+// ID document verification
+
+export interface IDDocumentStatus {
+  uploaded: boolean;
+  document_type?: string;
+  verification_status: string;
+  rejection_reason?: string;
+  uploaded_at?: string | null;
+  reviewed_at?: string | null;
+}
+
+export async function getIDDocumentStatus() {
+  return apiRequest<IDDocumentStatus>("/auth/id-document/");
+}
+
+export async function uploadIDDocument(
+  documentType: string,
+  documentFile: File
+) {
+  if (!documentType.trim()) {
+    throw new Error("Please select an ID document type.");
+  }
+
+  if (!documentFile) {
+    throw new Error("Please select your ID document.");
+  }
+
+  const allowedExtensions = ["pdf", "jpg", "jpeg", "png"];
+  const extension = documentFile.name.split(".").pop()?.toLowerCase();
+
+  if (!extension || !allowedExtensions.includes(extension)) {
+    throw new Error("Only PDF, JPG, JPEG and PNG files are allowed.");
+  }
+
+  if (documentFile.size > 5 * 1024 * 1024) {
+    throw new Error("Maximum document size is 5 MB.");
+  }
+
+  const formData = new FormData();
+  formData.append("document_type", documentType);
+  formData.append("document_file", documentFile);
+
+  async function sendUpload(token: string | null) {
+    const headers: Record<string, string> = {};
+
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    return fetch(`${API_BASE}/auth/id-document/`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+  }
+
+  let response = await sendUpload(getAccessToken());
+
+  if (response.status === 401) {
+    const refreshed = await tryRefreshToken();
+
+    if (refreshed) {
+      response = await sendUpload(refreshed);
+    }
+  }
+
+  if (!response.ok) {
+    const text = await response.text();
+    let message = text;
+
+    try {
+      const parsed = JSON.parse(text);
+      message = parsed.detail || parsed.error || text;
+    } catch {}
+
+    throw new Error(message || "ID document upload failed.");
+  }
+
+  return response.json() as Promise<{
+    detail: string;
+    verification_status: string;
+    document_type: string;
+  }>;
+}
+
 // Matchmaking
 
 export async function expressInterest(profileCode: string) {
@@ -375,7 +462,7 @@ export async function toggleShortlist(profileCode: string) {
   });
 }
 
-// Subscriptions and payments
+// Subscriptions and historical payments
 
 export async function listPlans() {
   return apiRequest<{

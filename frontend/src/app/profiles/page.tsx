@@ -18,6 +18,7 @@ export default function ProfilesPage() {
   const [selected, setSelected] = useState<ProfileFull | null>(null);
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  const [openingCode, setOpeningCode] = useState("");
 
   async function load() {
     try {
@@ -25,13 +26,18 @@ export default function ProfilesPage() {
       setMsg("");
 
       const params: Record<string, string> = {};
+
       if (gender !== "All") params.gender = gender;
       if (query.trim()) params.q = query.trim();
 
       const res = await listProfiles(params);
       setProfiles(res.results || []);
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Could not load profiles.");
+      setMsg(
+        err instanceof Error
+          ? err.message
+          : "Could not load profiles."
+      );
     } finally {
       setLoading(false);
     }
@@ -41,21 +47,23 @@ export default function ProfilesPage() {
     void load();
   }, [gender]);
 
-  async function handleUnlock(code: string) {
+  async function handleOpenProfile(code: string) {
     try {
+      setOpeningCode(code);
+      setMsg("");
+
       const full = await unlockProfile(code);
+
       setSelected(full);
-      setMsg(
-        full.remaining_views !== null && full.remaining_views !== undefined
-          ? `Profile ${code} unlocked! Remaining quota: ${full.remaining_views}`
-          : `Profile ${code} opened.`
-      );
+      setMsg(`Profile ${code} opened successfully.`);
     } catch (err) {
       setMsg(
         err instanceof Error
           ? err.message
-          : "Sign in with an active plan to unlock."
+          : "Could not open profile. Please sign in and try again."
       );
+    } finally {
+      setOpeningCode("");
     }
   }
 
@@ -64,20 +72,29 @@ export default function ProfilesPage() {
       await expressInterest(code);
       setMsg(`Interest sent to ${code}.`);
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Sign in to express interest.");
+      setMsg(
+        err instanceof Error
+          ? err.message
+          : "Sign in to express interest."
+      );
     }
   }
 
   async function handleShortlist(code: string) {
     try {
       const res = await toggleShortlist(code);
+
       setMsg(
         res.shortlisted
           ? `${code} added to shortlist.`
           : `${code} removed from shortlist.`
       );
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : "Sign in to shortlist profiles.");
+      setMsg(
+        err instanceof Error
+          ? err.message
+          : "Sign in to shortlist profiles."
+      );
     }
   }
 
@@ -88,8 +105,10 @@ export default function ProfilesPage() {
           <h1 className="font-serif text-3xl font-bold text-burgundy">
             Browse Approved Profiles
           </h1>
+
           <p className="text-sm text-stone-600">
             Verified Tamil &amp; Indian matrimonial profiles.
+            Browse approved profiles for free.
           </p>
         </div>
 
@@ -145,7 +164,6 @@ export default function ProfilesPage() {
               key={p.profile_code}
               className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-md"
             >
-              {/* Approved primary profile photo */}
               <div className="relative h-64 w-full overflow-hidden bg-gradient-to-br from-[#f4e8df] to-[#ead7c8]">
                 {p.primary_photo_url ? (
                   <img
@@ -159,6 +177,7 @@ export default function ProfilesPage() {
                     <div className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-white/80 bg-white/50 font-serif text-4xl font-bold">
                       {p.display_name?.charAt(0)?.toUpperCase() || "A"}
                     </div>
+
                     <span className="mt-3 text-xs font-medium">
                       Photo not available
                     </span>
@@ -193,10 +212,13 @@ export default function ProfilesPage() {
 
                 <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-3">
                   <button
-                    onClick={() => void handleUnlock(p.profile_code)}
-                    className="flex-1 rounded-xl bg-burgundy py-2.5 text-xs font-semibold text-white transition hover:bg-burgundy-dark"
+                    onClick={() => void handleOpenProfile(p.profile_code)}
+                    disabled={openingCode === p.profile_code}
+                    className="flex-1 rounded-xl bg-burgundy py-2.5 text-xs font-semibold text-white transition hover:bg-burgundy-dark disabled:opacity-60"
                   >
-                    Unlock Full Profile
+                    {openingCode === p.profile_code
+                      ? "Opening..."
+                      : "View Full Profile"}
                   </button>
 
                   <button
@@ -219,7 +241,6 @@ export default function ProfilesPage() {
         </div>
       )}
 
-      {/* Full profile modal */}
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4">
           <div className="my-auto max-h-[90vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
@@ -228,6 +249,7 @@ export default function ProfilesPage() {
                 <p className="text-xs font-mono text-stone-500">
                   {selected.profile_code}
                 </p>
+
                 <h3 className="font-serif text-2xl font-bold text-burgundy">
                   {selected.display_name}
                 </h3>
@@ -241,7 +263,6 @@ export default function ProfilesPage() {
               </button>
             </div>
 
-            {/* Main photo */}
             {selected.primary_photo_url && (
               <div className="overflow-hidden rounded-xl bg-stone-100">
                 <img
@@ -252,7 +273,6 @@ export default function ProfilesPage() {
               </div>
             )}
 
-            {/* Additional approved photos */}
             {selected.photos && selected.photos.length > 1 && (
               <div>
                 <h4 className="mb-3 text-sm font-semibold text-stone-700">
@@ -300,13 +320,6 @@ export default function ProfilesPage() {
                 <strong>Expectations:</strong> {selected.expectations}
               </p>
             )}
-
-            {selected.remaining_views !== null &&
-              selected.remaining_views !== undefined && (
-                <p className="text-xs font-medium text-emerald-700">
-                  Remaining profile views: {selected.remaining_views}
-                </p>
-              )}
           </div>
         </div>
       )}

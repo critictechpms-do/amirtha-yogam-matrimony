@@ -12,6 +12,8 @@ import {
   listInterests,
   logoutUser,
   respondInterest,
+  getIDDocumentStatus,
+  uploadIDDocument,
 } from "@/lib/api";
 import type { ProfileFull } from "@/lib/api";
 
@@ -21,12 +23,7 @@ type User = {
 };
 
 type Subscription = {
-  plan_name: string;
-  total_quota: number;
-  views_used: number;
-  remaining_views: number;
-  unlocked_profile_codes: string[];
-  payments: Array<{
+  payments?: Array<{
     id: number;
     plan: string;
     amount_inr: number;
@@ -51,6 +48,15 @@ type InterestData = {
     status: string;
     created_at: string;
   }>;
+};
+
+type IDStatus = {
+  uploaded: boolean;
+  document_type: string;
+  verification_status: string;
+  rejection_reason: string;
+  uploaded_at?: string | null;
+  reviewed_at?: string | null;
 };
 
 function formatDate(value: string) {
@@ -137,6 +143,19 @@ export default function DashboardPage() {
     received: [],
   });
 
+  const [idStatus, setIdStatus] = useState<IDStatus>({
+    uploaded: false,
+    document_type: "",
+    verification_status: "Not Submitted",
+    rejection_reason: "",
+  });
+
+  const [idType, setIdType] = useState("");
+  const [idFile, setIdFile] = useState<File | null>(null);
+  const [idUploading, setIdUploading] = useState(false);
+  const [idMessage, setIdMessage] = useState("");
+  const [idError, setIdError] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [actionError, setActionError] = useState("");
@@ -149,18 +168,43 @@ export default function DashboardPage() {
     setErr("");
 
     try {
-      // Confirm authentication first.
       const me = await getMe();
 
-      const [subscription, myProfile, interestData] =
-        await Promise.all([
-          getMySubscription(),
-          getMyProfile(),
-          listInterests(),
-        ]);
+      const [myProfile, interestData] = await Promise.all([
+        getMyProfile(),
+        listInterests(),
+      ]);
+
+      // Load ID verification status separately.
+      // An ID status error should not prevent the rest of the dashboard loading.
+      try {
+        const identityStatus = await getIDDocumentStatus();
+
+        setIdStatus({
+          uploaded: identityStatus.uploaded,
+          document_type: identityStatus.document_type || "",
+          verification_status:
+            identityStatus.verification_status || "Not Submitted",
+          rejection_reason: identityStatus.rejection_reason || "",
+          uploaded_at: identityStatus.uploaded_at,
+          reviewed_at: identityStatus.reviewed_at,
+        });
+      } catch (identityError) {
+        console.error(
+          "Unable to load identity verification status:",
+          identityError
+        );
+      }
+
+      // Keep historical payment records available.
+      try {
+        const subscription = await getMySubscription();
+        setSub(subscription);
+      } catch {
+        setSub(null);
+      }
 
       setUser(me);
-      setSub(subscription);
       setProfile(myProfile.profile);
 
       setInterests({
@@ -173,8 +217,15 @@ export default function DashboardPage() {
           ? error.message
           : "Unable to load your dashboard.";
 
-      clearTokens();
-      router.replace("/register");
+      if (
+        message.toLowerCase().includes("unauthorized") ||
+        message.toLowerCase().includes("authentication") ||
+        message.toLowerCase().includes("token")
+      ) {
+        clearTokens();
+        router.replace("/register");
+      }
+
       setErr(message);
     } finally {
       setLoading(false);
@@ -218,6 +269,73 @@ export default function DashboardPage() {
       );
     } finally {
       setRespondingId(null);
+    }
+  }
+
+  // Upload identity document
+  async function handleIDUpload() {
+    setIdError("");
+    setIdMessage("");
+
+    if (!idType.trim()) {
+      setIdError("Please enter your ID document type.");
+      return;
+    }
+
+    if (!idFile) {
+      setIdError("Please select your ID document.");
+      return;
+    }
+
+    const allowedExtensions = ["pdf", "jpg", "jpeg", "png"];
+    const extension = idFile.name.split(".").pop()?.toLowerCase();
+
+    if (!extension || !allowedExtensions.includes(extension)) {
+      setIdError("Only PDF, JPG, JPEG and PNG files are allowed.");
+      return;
+    }
+
+    if (idFile.size > 5 * 1024 * 1024) {
+      setIdError("Maximum document size is 5 MB.");
+      return;
+    }
+
+    setIdUploading(true);
+
+    try {
+      const result = await uploadIDDocument(idType.trim(), idFile);
+
+      setIdMessage(result.detail);
+      setIdFile(null);
+      setIdType("");
+
+      const fileInput = document.getElementById(
+        "identity-document-file"
+      ) as HTMLInputElement | null;
+
+      if (fileInput) {
+        fileInput.value = "";
+      }
+
+      const identityStatus = await getIDDocumentStatus();
+
+      setIdStatus({
+        uploaded: identityStatus.uploaded,
+        document_type: identityStatus.document_type || "",
+        verification_status:
+          identityStatus.verification_status || "Not Submitted",
+        rejection_reason: identityStatus.rejection_reason || "",
+        uploaded_at: identityStatus.uploaded_at,
+        reviewed_at: identityStatus.reviewed_at,
+      });
+    } catch (error) {
+      setIdError(
+        error instanceof Error
+          ? error.message
+          : "Document upload failed. Please try again."
+      );
+    } finally {
+      setIdUploading(false);
     }
   }
 
@@ -271,15 +389,15 @@ export default function DashboardPage() {
     );
   }
 
-  const remaining = sub?.remaining_views ?? 0;
-  const total = sub?.total_quota ?? 0;
-  const used = sub?.views_used ?? 0;
-
   const receivedCount = interests.received.length;
 
   const pendingCount = interests.received.filter(
     (item) => item.status === "Pending"
   ).length;
+
+  const canUploadID =
+    idStatus.verification_status !== "Pending" &&
+    idStatus.verification_status !== "Approved";
 
   return (
     <main className="min-h-screen bg-[#faf8f5]">
@@ -335,7 +453,7 @@ export default function DashboardPage() {
           <div className="pointer-events-none absolute -right-8 -top-16 h-56 w-56 rounded-full border border-white/10" />
         </section>
 
-        {/* My Profile with actual saved photo and details */}
+        {/* My Profile */}
         <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
           <div className="border-b border-stone-100 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -345,7 +463,9 @@ export default function DashboardPage() {
                 </p>
 
                 <h2 className="mt-2 font-serif text-xl font-bold text-burgundy">
-                  {profile?.display_name || profile?.profile_code || "Profile not created"}
+                  {profile?.display_name ||
+                    profile?.profile_code ||
+                    "Profile not created"}
                 </h2>
 
                 <p className="mt-1 text-sm text-stone-500">
@@ -408,111 +528,33 @@ export default function DashboardPage() {
                 </h3>
 
                 <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  <DetailItem
-                    label="Full Name"
-                    value={profile.display_name}
-                  />
-
-                  <DetailItem
-                    label="Gender"
-                    value={profile.gender}
-                  />
-
+                  <DetailItem label="Full Name" value={profile.display_name} />
+                  <DetailItem label="Gender" value={profile.gender} />
                   <DetailItem
                     label="Age"
                     value={profile.age ? `${profile.age} years` : null}
                   />
-
                   <DetailItem
                     label="Height"
                     value={profile.height_cm ? `${profile.height_cm} cm` : null}
                   />
-
-                  <DetailItem
-                    label="Marital Status"
-                    value={profile.marital_status}
-                  />
-
-                  <DetailItem
-                    label="Mother Tongue"
-                    value={profile.mother_tongue}
-                  />
-
-                  <DetailItem
-                    label="Religion"
-                    value={profile.religion}
-                  />
-
-                  <DetailItem
-                    label="Community"
-                    value={profile.community}
-                  />
-
-                  <DetailItem
-                    label="Location"
-                    value={profile.location}
-                  />
-
-                  <DetailItem
-                    label="Education"
-                    value={profile.education}
-                  />
-
-                  <DetailItem
-                    label="College"
-                    value={profile.college}
-                  />
-
-                  <DetailItem
-                    label="Occupation"
-                    value={profile.occupation}
-                  />
-
-                  <DetailItem
-                    label="Annual Income"
-                    value={profile.income}
-                  />
-
-                  <DetailItem
-                    label="Work Location"
-                    value={profile.work_location}
-                  />
-
-                  <DetailItem
-                    label="Family Type"
-                    value={profile.family_type}
-                  />
-
-                  <DetailItem
-                    label="Family Values"
-                    value={profile.family_values}
-                  />
-
-                  <DetailItem
-                    label="Native Place"
-                    value={profile.native_place}
-                  />
-
-                  <DetailItem
-                    label="Rasi"
-                    value={profile.rasi}
-                  />
-
-                  <DetailItem
-                    label="Nakshatra"
-                    value={profile.nakshatra}
-                  />
-
-                  <DetailItem
-                    label="Lagnam"
-                    value={profile.lagnam}
-                  />
-
-                  <DetailItem
-                    label="Gothram"
-                    value={profile.gothram}
-                  />
-
+                  <DetailItem label="Marital Status" value={profile.marital_status} />
+                  <DetailItem label="Mother Tongue" value={profile.mother_tongue} />
+                  <DetailItem label="Religion" value={profile.religion} />
+                  <DetailItem label="Community" value={profile.community} />
+                  <DetailItem label="Location" value={profile.location} />
+                  <DetailItem label="Education" value={profile.education} />
+                  <DetailItem label="College" value={profile.college} />
+                  <DetailItem label="Occupation" value={profile.occupation} />
+                  <DetailItem label="Annual Income" value={profile.income} />
+                  <DetailItem label="Work Location" value={profile.work_location} />
+                  <DetailItem label="Family Type" value={profile.family_type} />
+                  <DetailItem label="Family Values" value={profile.family_values} />
+                  <DetailItem label="Native Place" value={profile.native_place} />
+                  <DetailItem label="Rasi" value={profile.rasi} />
+                  <DetailItem label="Nakshatra" value={profile.nakshatra} />
+                  <DetailItem label="Lagnam" value={profile.lagnam} />
+                  <DetailItem label="Gothram" value={profile.gothram} />
                   <DetailItem
                     label="Preferred Location"
                     value={profile.preferred_location}
@@ -546,24 +588,127 @@ export default function DashboardPage() {
           )}
         </section>
 
-        {/* Statistics */}
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label="Membership Plan"
-            value={sub?.plan_name || "No active plan"}
-            detail="Your current membership"
+        {/* Identity Verification */}
+        <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+          <SectionTitle
+            title="Identity Verification"
+            subtitle="Submit your identity document for private admin verification."
           />
 
-          <StatCard
-            label="Remaining Views"
-            value={`${remaining} / ${total}`}
-            detail="Available profile unlocks"
-          />
+          <div className="mt-5 rounded-xl bg-[#faf8f5] p-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-stone-500">
+              Verification Status
+            </p>
 
+            <p className="mt-2 text-lg font-bold text-burgundy">
+              {idStatus.verification_status}
+            </p>
+
+            {idStatus.document_type && (
+              <p className="mt-1 text-sm text-stone-600">
+                Document type: {idStatus.document_type}
+              </p>
+            )}
+
+            {idStatus.uploaded_at && (
+              <p className="mt-1 text-xs text-stone-500">
+                Submitted: {formatDate(idStatus.uploaded_at)}
+              </p>
+            )}
+
+            {idStatus.rejection_reason && (
+              <div className="mt-3 rounded-lg bg-rose-50 p-3">
+                <p className="text-xs font-bold text-rose-700">
+                  Admin rejection reason
+                </p>
+                <p className="mt-1 text-sm text-rose-700">
+                  {idStatus.rejection_reason}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {canUploadID && (
+            <div className="mt-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="identity-document-type"
+                  className="mb-2 block text-sm font-semibold text-stone-700"
+                >
+                  ID Document Type
+                </label>
+
+                <input
+                  id="identity-document-type"
+                  type="text"
+                  value={idType}
+                  onChange={(event) => setIdType(event.target.value)}
+                  placeholder="Enter your ID document type"
+                  className="w-full rounded-xl border border-stone-300 px-4 py-3 text-sm outline-none focus:border-burgundy"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="identity-document-file"
+                  className="mb-2 block text-sm font-semibold text-stone-700"
+                >
+                  Upload Document (PDF, JPG, JPEG or PNG — maximum 5 MB)
+                </label>
+
+                <input
+                  id="identity-document-file"
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  onChange={(event) =>
+                    setIdFile(event.target.files?.[0] || null)
+                  }
+                  className="w-full rounded-xl border border-stone-300 p-3 text-sm"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleIDUpload()}
+                disabled={idUploading}
+                className="rounded-xl bg-burgundy px-6 py-3 text-sm font-semibold text-white transition hover:bg-burgundy-dark disabled:opacity-50"
+              >
+                {idUploading ? "Uploading..." : "Submit ID Document"}
+              </button>
+            </div>
+          )}
+
+          {idStatus.verification_status === "Pending" && (
+            <p className="mt-4 text-sm text-amber-700">
+              Your document is awaiting admin verification.
+            </p>
+          )}
+
+          {idStatus.verification_status === "Approved" && (
+            <p className="mt-4 text-sm font-semibold text-emerald-700">
+              Your identity has been verified.
+            </p>
+          )}
+
+          {idMessage && (
+            <p className="mt-4 text-sm text-emerald-700">
+              {idMessage}
+            </p>
+          )}
+
+          {idError && (
+            <p className="mt-4 text-sm text-rose-700">
+              {idError}
+            </p>
+          )}
+        </section>
+
+        {/* Free profile access and dashboard statistics */}
+        <section className="grid gap-4 sm:grid-cols-2">
           <StatCard
-            label="Profiles Unlocked"
-            value={sub?.unlocked_profile_codes.length ?? 0}
-            detail="Profiles you've accessed"
+            label="Profile Access"
+            value="Free"
+            detail="Browse approved matrimonial profiles without membership"
           />
 
           <StatCard
@@ -572,54 +717,6 @@ export default function DashboardPage() {
             detail={`${pendingCount} awaiting your response`}
           />
         </section>
-
-        {/* Membership usage */}
-        {sub && (
-          <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-serif text-xl font-bold text-burgundy">
-                  Membership Overview
-                </h2>
-
-                <p className="mt-1 text-sm text-stone-500">
-                  {sub.plan_name}
-                </p>
-              </div>
-
-              <span className="rounded-full bg-rose-50 px-4 py-2 text-xs font-bold text-burgundy">
-                {remaining} views remaining
-              </span>
-            </div>
-
-            <div className="mt-5 h-3 overflow-hidden rounded-full bg-stone-100">
-              <div
-                className="h-full rounded-full bg-burgundy transition-all"
-                style={{
-                  width: `${
-                    total > 0
-                      ? Math.min(100, Math.max(0, (used / total) * 100))
-                      : 0
-                  }%`,
-                }}
-              />
-            </div>
-
-            <div className="mt-2 flex justify-between text-xs text-stone-500">
-              <span>{used} views used</span>
-              <span>{total} total views</span>
-            </div>
-
-            <div className="mt-5">
-              <Link
-                href="/profiles"
-                className="text-sm font-bold text-burgundy underline underline-offset-4"
-              >
-                Discover matrimonial profiles
-              </Link>
-            </div>
-          </section>
-        )}
 
         {/* Interests */}
         <section className="grid gap-6 lg:grid-cols-2">
@@ -767,38 +864,11 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        {/* Unlocked profiles */}
-        {sub && (
-          <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-            <SectionTitle
-              title="Unlocked Profiles"
-              subtitle="Profile codes you've already unlocked"
-            />
-
-            {sub.unlocked_profile_codes.length > 0 ? (
-              <div className="mt-5 flex flex-wrap gap-2">
-                {sub.unlocked_profile_codes.map((code) => (
-                  <span
-                    key={code}
-                    className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-2 text-sm font-semibold text-burgundy"
-                  >
-                    {code}
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-5 rounded-xl bg-[#faf8f5] p-5 text-sm text-stone-500">
-                You haven't unlocked any profiles yet.
-              </p>
-            )}
-          </section>
-        )}
-
-        {/* Payments */}
+        {/* Historical Payments */}
         <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
           <SectionTitle
             title="Payment History"
-            subtitle="Your membership transaction records"
+            subtitle="Your historical membership transaction records"
           />
 
           {sub?.payments?.length ? (
@@ -863,7 +933,7 @@ export default function DashboardPage() {
             </h2>
 
             <p className="mt-1 text-sm text-stone-600">
-              Discover compatible profiles and manage your membership.
+              Discover compatible profiles and manage your matrimonial profile.
             </p>
           </div>
 
