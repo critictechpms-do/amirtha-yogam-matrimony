@@ -1,11 +1,11 @@
 
 import os
-import secrets
 import time
 
 from django.contrib.auth.hashers import check_password
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.utils import timezone
 
 from rest_framework import permissions, status
@@ -19,7 +19,7 @@ from .models import User, IDDocument
 OTP_EXPIRY_SECONDS = 300
 OTP_MAX_ATTEMPTS = 5
 
-ALLOWED_ID_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"]
+ALLOWED_ID_EXTENSIONS = {"pdf", "jpg", "jpeg", "png"}
 MAX_ID_DOCUMENT_SIZE = 5 * 1024 * 1024
 
 
@@ -80,17 +80,23 @@ class RegisterView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        user = User.objects.create_user(
-            username=email,
-            email=email,
-            password=password,
-            first_name=full_name,
-            mobile_number=mobile,
-            gender=gender,
-            marital_status=marital_status,
-            profile_created_by=created_by,
-            terms_accepted_at=timezone.now(),
-        )
+        try:
+            user = User.objects.create_user(
+                username=email,
+                email=email,
+                password=password,
+                first_name=full_name,
+                mobile_number=mobile,
+                gender=gender,
+                marital_status=marital_status,
+                profile_created_by=created_by,
+                terms_accepted_at=timezone.now(),
+            )
+        except Exception:
+            return Response(
+                {"detail": "Registration could not be completed. Please try again."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         return Response(
             {
@@ -151,11 +157,7 @@ class VerifyOTPView(APIView):
         if challenge["attempts"] >= OTP_MAX_ATTEMPTS:
             cache.delete(key)
             return Response(
-                {
-                    "detail": (
-                        "Too many incorrect attempts. Please register again."
-                    )
-                },
+                {"detail": "Too many incorrect attempts. Please register again."},
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
 
@@ -165,11 +167,7 @@ class VerifyOTPView(APIView):
             if challenge["attempts"] >= OTP_MAX_ATTEMPTS:
                 cache.delete(key)
                 return Response(
-                    {
-                        "detail": (
-                            "Too many incorrect attempts. Please register again."
-                        )
-                    },
+                    {"detail": "Too many incorrect attempts. Please register again."},
                     status=status.HTTP_429_TOO_MANY_REQUESTS,
                 )
 
@@ -225,6 +223,12 @@ class IDDocumentUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if uploaded_file.size <= 0:
+            return Response(
+                {"detail": "The uploaded document is empty."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         if uploaded_file.size > MAX_ID_DOCUMENT_SIZE:
             return Response(
                 {"detail": "Maximum document size is 5 MB."},
@@ -249,27 +253,33 @@ class IDDocumentUploadView(APIView):
             if existing:
                 old_file = existing.document_file
 
-                existing.document_type = document_type
-                existing.document_file = uploaded_file
-                existing.status = "Pending"
-                existing.rejection_reason = ""
-                existing.reviewed_at = None
-                existing.reviewed_by = None
-                existing.save()
+                with transaction.atomic():
+                    existing.document_type = document_type
+                    existing.document_file = uploaded_file
+                    existing.status = "Pending"
+                    existing.rejection_reason = ""
+                    existing.reviewed_at = None
+                    existing.reviewed_by = None
 
-                if old_file:
+                    existing.full_clean()
+                    existing.save()
+
+                if old_file and old_file.name != existing.document_file.name:
                     old_file.delete(save=False)
 
                 document = existing
+
             else:
-                document = IDDocument.objects.create(
+                document = IDDocument(
                     user=request.user,
                     document_type=document_type,
                     document_file=uploaded_file,
                     status="Pending",
                 )
+                document.full_clean()
+                document.save()
 
-        except (ValidationError, ValueError) as error:
+        except (ValidationError, ValueError, OSError) as error:
             return Response(
                 {"detail": str(error)},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -307,20 +317,21 @@ class MeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        u = request.user
-        document = IDDocument.objects.filter(user=u).first()
+        user = request.user
+        document = IDDocument.objects.filter(user=user).first()
 
         return Response({
-            "id": u.id,
-            "email": u.email,
-            "full_name": u.first_name,
-            "mobile_number": u.mobile_number,
-            "gender": u.gender,
-            "marital_status": u.marital_status,
-            "profile_created_by": u.profile_created_by,
-            "is_mobile_verified": u.is_mobile_verified,
-            "is_email_verified": u.is_email_verified,
-            "is_staff": u.is_staff,
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.first_name,
+            "mobile_number": user.mobile_number,
+            "gender": user.gender,
+            "marital_status": user.marital_status,
+            "profile_created_by": user.profile_created_by,
+            "is_mobile_verified": user.is_mobile_verified,
+            "is_email_verified": user.is_email_verified,
+            "is_staff": user.is_staff,
+            "is_suspended": user.is_suspended,
             "id_verification_status": (
                 document.status if document else "Not Submitted"
             ),
