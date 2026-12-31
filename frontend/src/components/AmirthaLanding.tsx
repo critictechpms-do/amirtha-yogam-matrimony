@@ -71,11 +71,7 @@ export default function AmirthaLanding({ onRegister, onLogin }: { onRegister: ()
             <span className="ay-nowrap" style={{ ...at(124, 9), fontFamily: "'Noto Serif', serif", fontWeight: 700, fontSize: px(24), color: "#7c1a29" }}>Amirtha Yogam</span>
             <span className="ay-nowrap" style={{ ...at(124, 41), fontWeight: 600, fontSize: px(15.5), color: "#3b2a28" }}>அமிர்த யோகம் மேட்ரிமோனி</span>
           </a>
-          <nav style={{ fontSize: px(21), fontWeight: 500 }}>
-            <a className="ay-nowrap" href="/" style={at(894, 26)}>Home</a>
-            <a className="ay-nowrap" href="/#about" style={at(994, 26)}>About</a>
-            <a className="ay-nowrap" href="/#help" style={at(1095, 26)}>Help</a>
-          </nav>
+          
 
           {/* Headline */}
           <img alt="" src={ART.lotus} style={at(563, 60, 73, 50)} />

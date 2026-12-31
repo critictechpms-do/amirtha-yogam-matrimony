@@ -195,12 +195,18 @@ export default function RegisterPage() {
   const [wizard, setWizard] = useState({
     full_name: "",
     gender: "Bride",
-    age: 26,
+    age: 18,
+    date_of_birth: "",
     height_cm: 163,
     marital_status: "Never Married",
     mother_tongue: "Tamil",
     religion: "Hindu",
     community: "",
+    sub_community: "",
+    caste: "",
+    address: "",
+    father_name: "",
+    mother_name: "",
     education: "",
     college: "",
     occupation: "",
@@ -211,9 +217,11 @@ export default function RegisterPage() {
     family_type: "Nuclear",
     family_values: "Traditional",
     native_place: "",
-    rasi: "Mesham",
-    nakshatra: "Ashwini",
-    lagnam: "Simham",
+    birth_time: "",
+    birth_place: "",
+    rasi: "",
+    nakshatra: "",
+    lagnam: "",
     gothram: "",
     pref_location: "Chennai / Tamil Nadu",
     pref_expectations: "",
@@ -276,56 +284,83 @@ export default function RegisterPage() {
   }
 
   async function handleSubmitProfile() {
-    if (step !== 4) {
-      setMsg("Please complete all four steps before submitting.");
+    if (step !== 5) {
+      setMsg("Please complete all five steps before creating your account.");
       return;
     }
-
     if (loading) return;
 
     setLoading(true);
     setMsg("");
 
     try {
-      if (selectedPhotos.length > 5) {
-        throw new Error("You can upload a maximum of 5 photos.");
-      }
+      if (!wizard.date_of_birth) throw new Error("Please enter the date of birth.");
+      const dob = new Date(`${wizard.date_of_birth}T00:00:00`);
+      if (Number.isNaN(dob.getTime())) throw new Error("Please enter a valid date of birth.");
+      const today = new Date();
+      let calculatedAge = today.getFullYear() - dob.getFullYear();
+      const monthDiff = today.getMonth() - dob.getMonth();
+      if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) calculatedAge--;
+      if (calculatedAge < 18 || calculatedAge > 100) throw new Error("The profile must be at least 18 years old.");
+      if (!wizard.birth_time) throw new Error("Please enter the exact birth time to calculate Rasi and Nakshatram.");
+      if (!wizard.birth_place.trim()) throw new Error("Please enter the birthplace to calculate Rasi and Nakshatram.");
+      if (!wizard.community) throw new Error("Please select a community.");
+      if (!authForm.full_name.trim()) throw new Error("Please enter the account holder's full name.");
+      if (!authForm.email.trim()) throw new Error("Please enter an email address.");
+      if (!/^.{8,}$/.test(authForm.password)) throw new Error("Password must contain at least 8 characters.");
+      if (!authForm.mobile_number.trim()) throw new Error("Please enter a mobile number.");
+      if (selectedPhotos.length < 1) throw new Error("Please upload at least one profile photo.");
+      if (selectedPhotos.length > 5) throw new Error("You can upload a maximum of 5 photos.");
+      const invalidPhoto = selectedPhotos.find(file => !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024);
+      if (invalidPhoto) throw new Error(`${invalidPhoto.name}: use JPG, PNG or WEBP up to 5 MB.`);
 
-      const oversizedPhoto = selectedPhotos.find(
-        (file) => file.size > 5 * 1024 * 1024
-      );
+      // Account creation is deliberately the final registration step.
+      await registerUser({
+        full_name: authForm.full_name.trim(),
+        email: authForm.email.trim().toLowerCase(),
+        mobile_number: authForm.mobile_number.trim(),
+        password: authForm.password,
+        gender: wizard.gender,
+        marital_status: wizard.marital_status,
+        profile_created_by: authForm.profile_created_by,
+      });
 
-      if (oversizedPhoto) {
-        throw new Error(`"${oversizedPhoto.name}" is larger than 5 MB.`);
-      }
+      // Registration endpoint does not issue tokens, so sign in after account creation.
+      await loginUser(authForm.email.trim().toLowerCase(), authForm.password);
 
-      const profilePayload = { ...wizard, full_name: wizard.full_name.trim() || authForm.full_name.trim(), gender: authForm.gender, marital_status: authForm.marital_status };
+      const profilePayload = {
+        ...wizard,
+        display_name: wizard.full_name.trim(),
+        age: calculatedAge,
+        date_of_birth: wizard.date_of_birth,
+        gender: wizard.gender,
+        marital_status: wizard.marital_status,
+        community: [wizard.community, wizard.sub_community].filter(Boolean).join(" - "),
+        sub_community: wizard.sub_community,
+        caste: wizard.caste,
+        father_name: wizard.father_name,
+        mother_name: wizard.mother_name,
+        address: wizard.address,
+        location: wizard.address,
+        preferred_location: wizard.pref_location,
+        expectations: wizard.pref_expectations,
+      };
+
       const res = await createOrUpdateProfile(profilePayload);
-
-      if (selectedPhotos.length > 0) {
-        await uploadProfilePhotos(selectedPhotos);
-      }
-
-      setMsg(
-        `Profile ${res.profile_code} submitted (${res.status})! Photos are awaiting admin approval.`
-      );
-
+      await uploadProfilePhotos(selectedPhotos);
+      setMsg(`Profile ${res.profile_code} created successfully. Photos are awaiting admin approval.`);
       router.push("/dashboard");
     } catch (err) {
-      setMsg(
-        err instanceof Error
-          ? err.message
-          : "Could not save profile. Please try again."
-      );
+      setMsg(err instanceof Error ? err.message : "Could not complete registration. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
   function goToNextStep() {
-    if (loading || step >= 4) return;
+    if (loading || step >= 5) return;
 
-    setStep((current) => Math.min(4, current + 1));
+    setStep((current) => Math.min(5, current + 1));
     setMsg("");
   }
 
@@ -404,7 +439,7 @@ export default function RegisterPage() {
   }
 
   if (tab === "landing" && !isAuthenticated) {
-    return <AmirthaLanding onRegister={() => { setMsg(""); setTab("register"); }} onLogin={() => { setMsg(""); setTab("login"); }} />;
+    return <AmirthaLanding onRegister={() => { setMsg(""); setStep(1); setTab("wizard"); }} onLogin={() => { setMsg(""); setTab("login"); }} />;
   }
 
   return (
@@ -846,12 +881,12 @@ export default function RegisterPage() {
               </div>
 
               <span className="rounded-full border border-[#d9b56d]/30 bg-[#d9b56d]/10 px-4 py-2 text-xs font-semibold text-[#e9d19f]">
-                Step {step} of 4
+                Step {step} of 5
               </span>
             </div>
 
             <div className="mb-8 flex gap-2">
-              {[1, 2, 3, 4].map((number) => (
+              {[1, 2, 3, 4, 5].map((number) => (
                 <div
                   key={number}
                   className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${
@@ -878,7 +913,12 @@ export default function RegisterPage() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Age</label>
+                  <label className={labelClass}>Date of Birth</label>
+                  <input type="date" required value={wizard.date_of_birth} onChange={(e) => setWizard({ ...wizard, date_of_birth: e.target.value })} className={inputClass} />
+                </div>
+
+                <div>
+                  <label className={labelClass}>Age (calculated on submission)</label>
                   <input
                     type="number"
                     min={18}
@@ -955,14 +995,40 @@ export default function RegisterPage() {
                 </div>
 
                 <div>
+                  <label className={labelClass}>Caste</label>
+                  <input value={wizard.caste} onChange={(e) => setWizard({ ...wizard, caste: e.target.value })} className={inputClass} placeholder="Caste" />
+                </div>
+
+                <div>
                   <label className={labelClass}>Community</label>
-                  <input
+                  <select
                     value={wizard.community}
-                    onChange={(e) =>
-                      setWizard({ ...wizard, community: e.target.value })
-                    }
+                    onChange={(e) => setWizard({ ...wizard, community: e.target.value })}
+                    className={selectClass}
+                  >
+                    <option value="">Select community</option>
+                    <option value="Brahmin">Brahmin</option>
+                    <option value="Chettiar">Chettiar</option>
+                    <option value="Gounder">Gounder</option>
+                    <option value="Mudaliar">Mudaliar</option>
+                    <option value="Naidu">Naidu</option>
+                    <option value="Nadar">Nadar</option>
+                    <option value="Pillai">Pillai</option>
+                    <option value="Reddy">Reddy</option>
+                    <option value="Vanniyar">Vanniyar</option>
+                    <option value="Vellalar">Vellalar</option>
+                    <option value="Yadav">Yadav</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className={labelClass}>Sub-community</label>
+                  <input
+                    value={wizard.sub_community}
+                    onChange={(e) => setWizard({ ...wizard, sub_community: e.target.value })}
                     className={inputClass}
-                    placeholder="Community"
+                    placeholder="Type sub-community (optional)"
                   />
                 </div>
               </div>
@@ -1037,6 +1103,18 @@ export default function RegisterPage() {
             {step === 3 && (
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>
+                  <label className={labelClass}>Father's Name</label>
+                  <input value={wizard.father_name} onChange={(e) => setWizard({ ...wizard, father_name: e.target.value })} className={inputClass} placeholder="Father's full name" />
+                </div>
+                <div>
+                  <label className={labelClass}>Mother's Name</label>
+                  <input value={wizard.mother_name} onChange={(e) => setWizard({ ...wizard, mother_name: e.target.value })} className={inputClass} placeholder="Mother's full name" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className={labelClass}>Residential Address</label>
+                  <textarea rows={3} value={wizard.address} onChange={(e) => setWizard({ ...wizard, address: e.target.value })} className={textareaClass} placeholder="Door number, street, area, city, state and PIN code" />
+                </div>
+                <div>
                   <label className={labelClass}>Father's Occupation</label>
                   <input
                     value={wizard.father_occ}
@@ -1103,158 +1181,73 @@ export default function RegisterPage() {
               </div>
             )}
 
-            {/* Step 4 */}
+            {/* Step 4: Horoscope details */}
             {step === 4 && (
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>
-                  <label className={labelClass}>Rasi</label>
-                  <input
-                    value={wizard.rasi}
-                    onChange={(e) =>
-                      setWizard({ ...wizard, rasi: e.target.value })
-                    }
-                    className={inputClass}
-                    placeholder="Rasi"
-                  />
+                  <label className={labelClass}>Date of Birth</label>
+                  <input type="date" value={wizard.date_of_birth} onChange={(e) => setWizard({ ...wizard, date_of_birth: e.target.value, rasi: "", nakshatra: "", lagnam: "" })} className={inputClass} max={new Date().toISOString().slice(0, 10)} />
                 </div>
-
                 <div>
-                  <label className={labelClass}>Nakshatra</label>
-                  <input
-                    value={wizard.nakshatra}
-                    onChange={(e) =>
-                      setWizard({ ...wizard, nakshatra: e.target.value })
-                    }
-                    className={inputClass}
-                    placeholder="Nakshatra"
-                  />
+                  <label className={labelClass}>Birth Time</label>
+                  <input type="time" value={wizard.birth_time} onChange={(e) => setWizard({ ...wizard, birth_time: e.target.value, rasi: "", nakshatra: "", lagnam: "" })} className={inputClass} />
                 </div>
-
-                <div>
-                  <label className={labelClass}>Lagnam</label>
-                  <input
-                    value={wizard.lagnam}
-                    onChange={(e) =>
-                      setWizard({ ...wizard, lagnam: e.target.value })
-                    }
-                    className={inputClass}
-                    placeholder="Lagnam"
-                  />
+                <div className="sm:col-span-2">
+                  <label className={labelClass}>Birth Place (City / Town / Village)</label>
+                  <input value={wizard.birth_place} onChange={(e) => setWizard({ ...wizard, birth_place: e.target.value, rasi: "", nakshatra: "", lagnam: "" })} className={inputClass} placeholder="Example: Chennai, Tamil Nadu, India" />
                 </div>
-
+                <div className="sm:col-span-2 rounded-xl border border-[#ead9c5] bg-[#faf7f2] p-4">
+                  <p className="text-sm font-semibold text-[#8b1e2d]">Rasi, Nakshatram and Lagnam are calculated automatically.</p>
+                  <p className="mt-1 text-xs leading-5 text-[#8b7d79]">Enter your date of birth, accurate birth time and birthplace. The server calculates the Vedic horoscope when you submit your complete profile. These values are not guessed from DOB alone.</p>
+                </div>
                 <div>
                   <label className={labelClass}>Gothram</label>
-                  <input
-                    value={wizard.gothram}
-                    onChange={(e) =>
-                      setWizard({ ...wizard, gothram: e.target.value })
-                    }
-                    className={inputClass}
-                    placeholder="Gothram"
-                  />
+                  <input value={wizard.gothram} onChange={(e) => setWizard({ ...wizard, gothram: e.target.value })} className={inputClass} placeholder="Gothram (optional)" />
                 </div>
-
-                <div className="sm:col-span-2">
+                <div>
                   <label className={labelClass}>Preferred Location</label>
-                  <input
-                    value={wizard.pref_location}
-                    onChange={(e) =>
-                      setWizard({ ...wizard, pref_location: e.target.value })
-                    }
-                    className={inputClass}
-                    placeholder="Preferred location"
-                  />
+                  <input value={wizard.pref_location} onChange={(e) => setWizard({ ...wizard, pref_location: e.target.value })} className={inputClass} placeholder="Preferred location" />
                 </div>
-
                 <div className="sm:col-span-2">
                   <label className={labelClass}>Partner Expectations</label>
-                  <textarea
-                    rows={4}
-                    value={wizard.pref_expectations}
-                    onChange={(e) =>
-                      setWizard({ ...wizard, pref_expectations: e.target.value })
-                    }
-                    className={textareaClass}
-                    placeholder="Describe your expectations..."
-                  />
+                  <textarea rows={4} value={wizard.pref_expectations} onChange={(e) => setWizard({ ...wizard, pref_expectations: e.target.value })} className={textareaClass} placeholder="Describe your expectations..." />
                 </div>
+              </div>
+            )}
 
-                {/* Profile wizard photo upload */}
-                <div className="sm:col-span-2 rounded-2xl border border-[#d9b56d]/20 bg-white/[0.04] p-5">
-                  <h3 className="font-semibold text-[#e7cc98]">
-                    Profile Photos
-                  </h3>
-
-                  <p className="mt-2 text-xs leading-5 text-white/50">
-                    Upload up to 5 clear photos. Each photo must be 5 MB or
-                    smaller. Photos will be sent for admin approval.
-                  </p>
-
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files || []);
-
-                      if (files.length > 5) {
-                        setMsg("Please select no more than 5 photos.");
-                        e.target.value = "";
-                        setSelectedPhotos([]);
-                        return;
-                      }
-
-                      const invalid = files.find(
-                        (file) =>
-                          ![
-                            "image/jpeg",
-                            "image/png",
-                            "image/webp",
-                          ].includes(file.type) ||
-                          file.size > 5 * 1024 * 1024
-                      );
-
-                      if (invalid) {
-                        setMsg(
-                          `${invalid.name}: choose a JPG, PNG, or WEBP image up to 5 MB.`
-                        );
-                        e.target.value = "";
-                        setSelectedPhotos([]);
-                        return;
-                      }
-
-                      setMsg("");
-                      setSelectedPhotos(files);
-                    }}
-                    className="mt-4 block w-full text-sm text-white/70 file:mr-3 file:rounded-lg file:border-0 file:bg-[#d9b56d] file:px-4 file:py-2 file:text-sm file:font-bold file:text-[#26140e] hover:file:bg-[#f0d49b]"
-                  />
-
-                  {selectedPhotos.length > 0 && (
-                    <div className="mt-4 space-y-2">
-                      <p className="text-xs font-semibold text-[#e7cc98]">
-                        {selectedPhotos.length} photo(s) selected
-                      </p>
-
-                      {selectedPhotos.map((file, index) => (
-                        <p
-                          key={`${file.name}-${index}`}
-                          className="truncate text-xs text-white/60"
-                        >
-                          {index + 1}. {file.name} (
-                          {(file.size / (1024 * 1024)).toFixed(2)} MB)
-                        </p>
-                      ))}
-
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPhotos([])}
-                        className="text-xs font-semibold text-[#e7cc98] hover:underline"
-                      >
-                        Remove selected photos
-                      </button>
-                    </div>
-                  )}
+            {/* Step 5: Account creation — always the final step */}
+            {step === 5 && (
+              <div className="space-y-5">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#8b1e2d]">Final step</p>
+                  <h3 className="mt-2 font-serif text-2xl font-bold text-[#302326]">Create Your Account</h3>
+                  <p className="mt-2 text-sm text-[#766765]">Your biodata and photos are ready. Enter your contact and sign-in details to submit everything.</p>
                 </div>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div>
+                    <label className={labelClass}>Account Holder's Name</label>
+                    <input required value={authForm.full_name} onChange={(e) => setAuthForm({ ...authForm, full_name: e.target.value })} className={inputClass} placeholder="Full name" />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Mobile Number</label>
+                    <input required type="tel" value={authForm.mobile_number} onChange={(e) => setAuthForm({ ...authForm, mobile_number: e.target.value })} className={inputClass} placeholder="Mobile number" />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Email Address</label>
+                    <input required type="email" value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} className={inputClass} placeholder="Email address" />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Password</label>
+                    <input required type="password" minLength={8} value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} className={inputClass} placeholder="At least 8 characters" />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Profile Created By</label>
+                    <select value={authForm.profile_created_by} onChange={(e) => setAuthForm({ ...authForm, profile_created_by: e.target.value })} className={selectClass}>
+                      <option value="Self">Myself</option><option value="Parent">Parent</option><option value="Sibling">Sibling</option><option value="Relative">Relative</option><option value="Friend">Friend</option>
+                    </select>
+                  </div>
+                </div>
+                <p className="rounded-xl border border-[#ead9c5] bg-[#fbf7f2] p-4 text-xs leading-5 text-[#766765]">When you press Create Account, your account is created, you are signed in, and your completed biodata and selected photos are submitted.</p>
               </div>
             )}
 
@@ -1269,7 +1262,7 @@ export default function RegisterPage() {
                 Previous
               </button>
 
-              {step < 4 ? (
+              {step < 5 ? (
                 <button
                   type="button"
                   disabled={loading}
@@ -1285,7 +1278,7 @@ export default function RegisterPage() {
                   onClick={handleSubmitProfile}
                   className="gold-button rounded-xl px-6 py-3 text-sm font-bold disabled:opacity-50"
                 >
-                  {loading ? "Submitting..." : "Submit Profile"}
+                  {loading ? "Creating Account & Saving Profile..." : "Create Account & Submit Profile"}
                 </button>
               )}
             </div>

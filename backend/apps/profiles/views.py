@@ -138,25 +138,11 @@ def serialize_profile_summary(profile, include_pending=False):
     return {
         "profile_code": profile.profile_code,
         "display_name": profile.display_name,
-        "gender": profile.gender,
-        "date_of_birth": (
-            profile.date_of_birth.isoformat()
-            if profile.date_of_birth else None
-        ),
         "age": profile.age,
-        "height_cm": profile.height_cm,
-        "marital_status": profile.marital_status,
-        "location": profile.location,
-        "mother_tongue": profile.mother_tongue,
-        "religion": profile.religion,
-        "community": profile.community,
-        "is_verified": profile.is_verified,
-        "status": profile.status,
         "primary_photo_url": (
             primary_photo["image_url"]
             if primary_photo else None
         ),
-        "photos": photos,
     }
 
 
