@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Award,
@@ -22,7 +22,7 @@ import {
   Sparkles,
   Sun,
 } from "lucide-react";
-import { submitEnquiry } from "@/lib/api";
+import { getAccessToken, submitEnquiry } from "@/lib/api";
 
 // The Next.js config sets NEXT_PUBLIC_BASE_PATH to the GitHub Pages
 // repository prefix only during GitHub Actions builds. On Heroku and
@@ -130,6 +130,24 @@ const RITUAL_LIST = [
 
 export default function HomePage() {
   const router = useRouter();
+  const [authChecked, setAuthChecked] = useState(false);
+
+  // Show the homepage only to users with an authenticated session.
+  // New visitors are sent to registration/sign-in first.
+  useEffect(() => {
+    const accessToken = getAccessToken();
+
+    if (!accessToken) {
+      router.replace("/register");
+      return;
+    }
+
+    setAuthChecked(true);
+  }, [router]);
+
+  if (!authChecked) {
+    return null;
+  }
   const [statusMsg, setStatusMsg] = useState<string>("");
   const [enquiry, setEnquiry] = useState({ name: "", phone: "", subject: "", message: "" });
 
