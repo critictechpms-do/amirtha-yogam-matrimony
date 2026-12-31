@@ -15,7 +15,7 @@ import {
   socialLogin,
 } from "@/lib/api";
 
-type Tab = "register" | "login" | "wizard";
+type Tab = "start" | "pre-register" | "register" | "login" | "wizard";
 
 type GoogleTokenResponse = {
   access_token?: string;
@@ -43,10 +43,22 @@ declare global {
   }
 }
 
+function calculateAgeFromDateOfBirth(value: string): number | null {
+  if (!value) return null;
+  const dob = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(dob.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const monthDiff = today.getMonth() - dob.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) age--;
+  return age;
+}
+
+
 export default function RegisterPage() {
   const router = useRouter();
 
-  const [tab, setTab] = useState<Tab>("login");
+  const [tab, setTab] = useState<Tab>("start");
   const [authChecking, setAuthChecking] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
@@ -96,6 +108,9 @@ export default function RegisterPage() {
   const [googleReady, setGoogleReady] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
   const [registrationSuccess, setRegistrationSuccess] = useState(false);
+  const [continueToWizardAfterLogin, setContinueToWizardAfterLogin] = useState(false);
+  const [profileFor, setProfileFor] = useState("Myself");
+  const [initialCommunity, setInitialCommunity] = useState("");
 
   useEffect(() => {
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -195,7 +210,8 @@ export default function RegisterPage() {
   const [wizard, setWizard] = useState({
     full_name: "",
     gender: "Bride",
-    age: 26,
+    date_of_birth: "",
+    age: 18,
     height_cm: 163,
     marital_status: "Never Married",
     mother_tongue: "Tamil",
@@ -211,9 +227,11 @@ export default function RegisterPage() {
     family_type: "Nuclear",
     family_values: "Traditional",
     native_place: "",
-    rasi: "Mesham",
-    nakshatra: "Ashwini",
-    lagnam: "Simham",
+    birth_time: "",
+    birth_place: "",
+    rasi: "",
+    nakshatra: "",
+    lagnam: "",
     gothram: "",
     pref_location: "Chennai / Tamil Nadu",
     pref_expectations: "",
@@ -229,15 +247,33 @@ export default function RegisterPage() {
     setRegistrationSuccess(false);
 
     try {
+      const creatorMap: Record<string, string> = {
+        Myself: "Self",
+        Son: "Parent",
+        Daughter: "Parent",
+        Brother: "Sibling",
+        Sister: "Sibling",
+        "Friend / Relative": "Relative",
+      };
+
       await registerUser({
         ...authForm,
         email: authForm.email.trim().toLowerCase(),
         full_name: authForm.full_name.trim(),
         mobile_number: authForm.mobile_number.trim(),
+        gender: (profileFor === "Son" || profileFor === "Brother" ? "Groom" : profileFor === "Daughter" || profileFor === "Sister" ? "Bride" : authForm.gender),
+        profile_created_by: creatorMap[profileFor] || "Self",
       });
 
+      setWizard((current) => ({
+        ...current,
+        full_name: authForm.full_name.trim(),
+        gender: (profileFor === "Son" || profileFor === "Brother" ? "Groom" : profileFor === "Daughter" || profileFor === "Sister" ? "Bride" : authForm.gender),
+        community: initialCommunity,
+      }));
+      setContinueToWizardAfterLogin(true);
       setRegistrationSuccess(true);
-      setMsg("Registered successfully!");
+      setMsg("Account created successfully. Please sign in to continue your profile.");
     } catch (err) {
       setMsg(
         err instanceof Error
@@ -263,7 +299,14 @@ export default function RegisterPage() {
         authForm.password
       );
 
-      router.push("/dashboard");
+      if (continueToWizardAfterLogin) {
+        setIsAuthenticated(true);
+        setTab("wizard");
+        setStep(1);
+        setMsg("");
+      } else {
+        router.push("/dashboard");
+      }
     } catch (err) {
       setMsg(
         err instanceof Error
@@ -287,6 +330,20 @@ export default function RegisterPage() {
     setMsg("");
 
     try {
+      const calculatedAge = calculateAgeFromDateOfBirth(wizard.date_of_birth);
+      if (!wizard.date_of_birth || calculatedAge === null) {
+        throw new Error("Please select your date of birth.");
+      }
+      if (calculatedAge < 18 || calculatedAge > 100) {
+        throw new Error("You must be at least 18 years old and enter a valid date of birth.");
+      }
+      if (!wizard.birth_time) {
+        throw new Error("Please enter your exact birth time to calculate your horoscope.");
+      }
+      if (!wizard.birth_place.trim()) {
+        throw new Error("Please enter your birthplace to calculate your horoscope.");
+      }
+
       if (selectedPhotos.length > 5) {
         throw new Error("You can upload a maximum of 5 photos.");
       }
@@ -299,7 +356,7 @@ export default function RegisterPage() {
         throw new Error(`"${oversizedPhoto.name}" is larger than 5 MB.`);
       }
 
-      const res = await createOrUpdateProfile(wizard);
+      const res = await createOrUpdateProfile({ ...wizard, age: calculatedAge });
 
       if (selectedPhotos.length > 0) {
         await uploadProfilePhotos(selectedPhotos);
@@ -594,13 +651,13 @@ export default function RegisterPage() {
             <h1 className="font-serif text-xl font-bold leading-tight text-[#302326]">Amirtha Yogam</h1>
             <p className="mt-0.5 text-xs text-[#8b7772]">அமிர்த யோகம் மேட்ரிமோனி</p>
           </div>
-          <button type="button" onClick={() => router.push("/")} aria-label="Close sign in" className="rounded-full p-2 text-[#806d69] transition hover:bg-[#f8f1e9] hover:text-[#8b1e2d]">
+          <button type="button" onClick={() => setTab("start")} aria-label="Back to welcome screen" className="rounded-full p-2 text-[#806d69] transition hover:bg-[#f8f1e9] hover:text-[#8b1e2d]">
             <span className="text-2xl leading-none">×</span>
           </button>
         </header>
 
         {/* Sign In / Register Account tabs */}
-        {tab !== "wizard" && (
+        {tab !== "wizard" && tab !== "start" && tab !== "pre-register" && (
           <div className="grid grid-cols-2 gap-1 rounded-none border-x border-[#ead9c5] bg-white px-5 py-3">
             {[{ value: "login", label: "Sign In" }, { value: "register", label: "Register Account" }].map((item) => (
               <button key={item.value} type="button" disabled={loading} onClick={() => { setTab(item.value as Tab); setMsg(""); setRegistrationSuccess(false); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${tab === item.value ? "border-[#8b1e2d] bg-[#fbf3f1] text-[#8b1e2d] shadow-sm" : "border-transparent text-[#6b5b58] hover:bg-[#faf7f2] hover:text-[#8b1e2d]"}`}>
@@ -642,6 +699,66 @@ export default function RegisterPage() {
           </div>
         )}
 
+        {/* First screen: choose login or new profile */}
+        {tab === "start" && (
+          <section className="luxury-card card-entrance rounded-b-[1.5rem] border-t-0 p-6 sm:p-8">
+            <div className="mb-8 text-center">
+              <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#8b1e2d]">Welcome</p>
+              <h2 className="mt-2 font-serif text-2xl font-bold text-[#302326] sm:text-3xl">Begin Your Journey</h2>
+              <p className="mt-3 text-sm leading-6 text-[#766765]">Choose how you would like to continue with Amirtha Yogam.</p>
+            </div>
+            <div className="space-y-4">
+              <button type="button" onClick={() => { setTab("login"); setMsg(""); }} className="gold-button w-full rounded-xl py-4 text-sm font-bold">Already Registered? Login</button>
+              <button type="button" onClick={() => { setTab("pre-register"); setMsg(""); }} className="w-full rounded-xl border border-[#8b1e2d] bg-white py-4 text-sm font-bold text-[#8b1e2d] transition hover:bg-[#fbf3f1]">New User? Create Profile</button>
+            </div>
+          </section>
+        )}
+
+        {/* New profile details collected before account sign-up */}
+        {tab === "pre-register" && (
+          <section className="luxury-card card-entrance rounded-b-[1.5rem] border-t-0 p-6 sm:p-8">
+            <div className="mb-7">
+              <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#8b1e2d]">New profile</p>
+              <h2 className="mt-2 font-serif text-2xl font-bold text-[#302326]">Profile Details</h2>
+              <p className="mt-2 text-sm leading-6 text-[#766765]">Tell us who this profile is for. You can complete the remaining details after creating your account.</p>
+            </div>
+            <div className="space-y-5">
+              <div>
+                <label className={labelClass}>Community</label>
+                <input value={initialCommunity} onChange={(e) => { setInitialCommunity(e.target.value); setWizard((current) => ({ ...current, community: e.target.value })); }} placeholder="Enter community" className={inputClass} required />
+              </div>
+              <div>
+                <label className={labelClass}>Who is this profile for?</label>
+                <select value={profileFor} onChange={(e) => setProfileFor(e.target.value)} className={selectClass}>
+                  <option value="Myself">Myself</option>
+                  <option value="Son">Son</option>
+                  <option value="Daughter">Daughter</option>
+                  <option value="Brother">Brother</option>
+                  <option value="Sister">Sister</option>
+                  <option value="Friend / Relative">Friend / Relative</option>
+                </select>
+              </div>
+              {(profileFor === "Myself" || profileFor === "Friend / Relative") && (
+                <div>
+                  <label className={labelClass}>Profile Gender</label>
+                  <select value={authForm.gender} onChange={(e) => setAuthForm({ ...authForm, gender: e.target.value })} className={selectClass}>
+                    <option value="Bride">Bride</option>
+                    <option value="Groom">Groom</option>
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className={labelClass}>Profile Name</label>
+                <input required value={authForm.full_name} onChange={(e) => { setAuthForm({ ...authForm, full_name: e.target.value }); setWizard((current) => ({ ...current, full_name: e.target.value })); }} placeholder="Enter the profile name" className={inputClass} />
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => setTab("start")} className="w-1/3 rounded-xl border border-[#ead9c5] px-4 py-3 text-sm font-semibold text-[#655454]">Back</button>
+                <button type="button" disabled={!initialCommunity.trim() || !authForm.full_name.trim()} onClick={() => { setWizard((current) => ({ ...current, full_name: authForm.full_name.trim(), community: initialCommunity, gender: (profileFor === "Son" || profileFor === "Brother" ? "Groom" : profileFor === "Daughter" || profileFor === "Sister" ? "Bride" : authForm.gender) })); setAuthForm((current) => ({ ...current, gender: (profileFor === "Son" || profileFor === "Brother" ? "Groom" : profileFor === "Daughter" || profileFor === "Sister" ? "Bride" : authForm.gender) })); setTab("register"); }} className="gold-button flex-1 rounded-xl py-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50">Continue to Sign Up</button>
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* Registration */}
         {tab === "register" && (
           <section className="luxury-card card-entrance rounded-b-[1.5rem] border-t-0 p-6 sm:p-8">
@@ -650,13 +767,14 @@ export default function RegisterPage() {
                 Begin your journey
               </p>
               <h2 className="mt-2 font-serif text-2xl font-bold text-white sm:text-3xl">
-                Create Parent Account
+                Create Your Account
               </h2>
               <p className="mt-2 text-sm leading-6 text-[#766765]">
                 Create your secure account to begin your Amirtha Yogam journey.
               </p>
             </div>
 
+            <button type="button" onClick={() => { setTab("pre-register"); setMsg(""); }} className="mb-5 text-xs font-semibold text-[#8b1e2d] hover:underline">← Back to profile details</button>
             {registrationSuccess ? (
               <div className="py-10 text-center">
                 <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-[#d8bd91] bg-[#fbf4e9] text-4xl text-[#8b1e2d] shadow-[0_0_35px_rgba(139,30,45,.08)]">
@@ -668,7 +786,7 @@ export default function RegisterPage() {
                 </h3>
 
                 <p className="mt-3 text-sm text-[#766765]">
-                  Your account has been created successfully.
+                  Your account has been created. Sign in with the email and password you just registered to continue your profile.
                 </p>
 
                 <button
@@ -783,6 +901,7 @@ export default function RegisterPage() {
               </p>
             </div>
 
+            <button type="button" onClick={() => { setTab("start"); setMsg(""); }} className="mb-5 text-xs font-semibold text-[#8b1e2d] hover:underline">← Back</button>
             <form onSubmit={handleLogin} className="space-y-5">
               <div>
                 <label className={labelClass}>Email Address</label>
@@ -876,17 +995,25 @@ export default function RegisterPage() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Age</label>
+                  <label className={labelClass}>Date of Birth</label>
                   <input
-                    type="number"
-                    min={18}
-                    max={70}
-                    value={wizard.age}
-                    onChange={(e) =>
-                      setWizard({ ...wizard, age: Number(e.target.value) })
-                    }
+                    type="date"
+                    required
+                    max={new Date().toISOString().slice(0, 10)}
+                    value={wizard.date_of_birth}
+                    onChange={(e) => {
+                      const date_of_birth = e.target.value;
+                      const age = calculateAgeFromDateOfBirth(date_of_birth);
+                      setWizard({ ...wizard, date_of_birth, age: age ?? 0 });
+                    }}
                     className={inputClass}
                   />
+                  <p className="mt-1 text-xs text-[#8b7d79]">Enter the date from the calendar. Age is calculated automatically.</p>
+                </div>
+
+                <div>
+                  <label className={labelClass}>Calculated Age</label>
+                  <input type="number" value={wizard.age || ""} readOnly className={`${inputClass} bg-[#faf7f2]`} placeholder="Select date of birth" />
                 </div>
 
                 <div>
@@ -1105,39 +1232,24 @@ export default function RegisterPage() {
             {step === 4 && (
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>
-                  <label className={labelClass}>Rasi</label>
-                  <input
-                    value={wizard.rasi}
-                    onChange={(e) =>
-                      setWizard({ ...wizard, rasi: e.target.value })
-                    }
-                    className={inputClass}
-                    placeholder="Rasi"
-                  />
+                  <label className={labelClass}>Birth Time</label>
+                  <input type="time" value={wizard.birth_time} onChange={(e) => setWizard({ ...wizard, birth_time: e.target.value })} className={inputClass} />
+                  <p className="mt-1 text-xs text-[#8b7d79]">Use the time recorded by your family, if known.</p>
                 </div>
 
                 <div>
-                  <label className={labelClass}>Nakshatra</label>
-                  <input
-                    value={wizard.nakshatra}
-                    onChange={(e) =>
-                      setWizard({ ...wizard, nakshatra: e.target.value })
-                    }
-                    className={inputClass}
-                    placeholder="Nakshatra"
-                  />
+                  <label className={labelClass}>Birth Place</label>
+                  <input value={wizard.birth_place} onChange={(e) => setWizard({ ...wizard, birth_place: e.target.value })} className={inputClass} placeholder="City / Town / Village" />
                 </div>
 
-                <div>
-                  <label className={labelClass}>Lagnam</label>
-                  <input
-                    value={wizard.lagnam}
-                    onChange={(e) =>
-                      setWizard({ ...wizard, lagnam: e.target.value })
-                    }
-                    className={inputClass}
-                    placeholder="Lagnam"
-                  />
+                <div className="sm:col-span-2 rounded-xl border border-[#ead9c5] bg-[#faf7f2] p-4">
+                  <p className="text-sm font-semibold text-[#8b1e2d]">
+                    Rasi, Nakshatra and Lagnam are calculated automatically.
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-[#8b7d79]">
+                    Enter the correct date of birth, exact birth time and birthplace.
+                    The horoscope details will be calculated when you submit your profile.
+                  </p>
                 </div>
 
                 <div>

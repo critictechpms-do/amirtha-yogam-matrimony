@@ -22,7 +22,7 @@ import {
   Sparkles,
   Sun,
 } from "lucide-react";
-import { getAccessToken, submitEnquiry } from "@/lib/api";
+import { getAccessToken, getMe, clearTokens, submitEnquiry } from "@/lib/api";
 
 // The Next.js config sets NEXT_PUBLIC_BASE_PATH to the GitHub Pages
 // repository prefix only during GitHub Actions builds. On Heroku and
@@ -132,22 +132,35 @@ export default function HomePage() {
   const router = useRouter();
   const [authChecked, setAuthChecked] = useState(false);
 
-  // Show the homepage only to users with an authenticated session.
-  // New visitors are sent to registration/sign-in first.
+  // Show the homepage only after the backend confirms the session.
+  // A token existing in browser storage alone is not enough to prove login.
   useEffect(() => {
-    const accessToken = getAccessToken();
+    let active = true;
 
-    if (!accessToken) {
-      router.replace("/register");
-      return;
+    async function checkAuthentication() {
+      const accessToken = getAccessToken();
+
+      if (!accessToken) {
+        router.replace("/register");
+        return;
+      }
+
+      try {
+        await getMe();
+        if (active) setAuthChecked(true);
+      } catch {
+        clearTokens();
+        router.replace("/register");
+      }
     }
 
-    setAuthChecked(true);
+    checkAuthentication();
+
+    return () => {
+      active = false;
+    };
   }, [router]);
 
-  if (!authChecked) {
-    return null;
-  }
   const [statusMsg, setStatusMsg] = useState<string>("");
   const [enquiry, setEnquiry] = useState({ name: "", phone: "", subject: "", message: "" });
 
@@ -232,6 +245,10 @@ export default function HomePage() {
         </span>
       </button>
     );
+  }
+
+  if (!authChecked) {
+    return null;
   }
 
   return (

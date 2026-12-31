@@ -23,7 +23,30 @@ type User = {
 
 type EditableProfile = ProfileFull & {
   state?: string;
+  date_of_birth?: string | null;
+  birth_time?: string;
+  birth_place?: string;
 };
+
+function calculateAgeFromDateOfBirth(value: string): number | null {
+  if (!value) return null;
+
+  const dob = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(dob.getTime())) return null;
+
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+
+  const monthDifference = today.getMonth() - dob.getMonth();
+  if (
+    monthDifference < 0 ||
+    (monthDifference === 0 && today.getDate() < dob.getDate())
+  ) {
+    age -= 1;
+  }
+
+  return age;
+}
 
 const OPTIONS: Record<string, string[]> = {
   gender: ["Male", "Female"],
@@ -361,6 +384,22 @@ export default function MyProfilePage() {
     );
   }
 
+  function updateDateOfBirth(value: string) {
+    const calculatedAge = calculateAgeFromDateOfBirth(value);
+
+    setProfile((previous) =>
+      previous
+        ? {
+            ...previous,
+            date_of_birth: value,
+            ...(calculatedAge !== null ? { age: calculatedAge } : {}),
+          }
+        : previous
+    );
+
+    setError("");
+  }
+
   function clearPreview() {
     if (photoPreview) {
       URL.revokeObjectURL(photoPreview);
@@ -423,11 +462,17 @@ export default function MyProfilePage() {
       return;
     }
 
+    const calculatedAge = profile.date_of_birth
+      ? calculateAgeFromDateOfBirth(profile.date_of_birth)
+      : Number(profile.age);
+
     if (
-      !Number.isFinite(Number(profile.age)) ||
-      Number(profile.age) < 18
+      calculatedAge === null ||
+      !Number.isFinite(Number(calculatedAge)) ||
+      Number(calculatedAge) < 18 ||
+      Number(calculatedAge) > 100
     ) {
-      setError("Please enter a valid age.");
+      setError("Please enter a valid Date of Birth (18 years or older).");
       return;
     }
 
@@ -439,7 +484,8 @@ export default function MyProfilePage() {
       const payload: Record<string, unknown> = {
         display_name: profile.display_name,
         gender: profile.gender,
-        age: Number(profile.age),
+        date_of_birth: profile.date_of_birth || null,
+        age: Number(calculatedAge),
         height_cm: Number(profile.height_cm),
         marital_status: profile.marital_status,
         mother_tongue: profile.mother_tongue,
@@ -460,6 +506,8 @@ export default function MyProfilePage() {
         nakshatra: profile.nakshatra,
         lagnam: profile.lagnam,
         gothram: profile.gothram,
+        birth_time: profile.birth_time || "",
+        birth_place: profile.birth_place || "",
         preferred_location: profile.preferred_location,
         expectations: profile.expectations,
       };
@@ -704,11 +752,20 @@ export default function MyProfilePage() {
                 />
 
                 <Detail
+                  label="Date of Birth"
+                  value={profile.date_of_birth || ""}
+                  editing={editing}
+                  onChange={updateDateOfBirth}
+                  type="date"
+                />
+
+                <Detail
                   label="Age"
                   value={profile.age}
-                  options={AGE_OPTIONS}
-                  editing={editing}
+                  options={profile.date_of_birth ? undefined : AGE_OPTIONS}
+                  editing={editing && !profile.date_of_birth}
                   onChange={(v) => updateField("age", v)}
+                  type="number"
                 />
 
                 <Detail
@@ -891,6 +948,21 @@ export default function MyProfilePage() {
                   value={profile.gothram}
                   editing={editing}
                   onChange={(v) => updateField("gothram", v)}
+                />
+
+                <Detail
+                  label="Birth Time"
+                  value={profile.birth_time}
+                  editing={editing}
+                  onChange={(v) => updateField("birth_time", v)}
+                  type="text"
+                />
+
+                <Detail
+                  label="Birth Place"
+                  value={profile.birth_place}
+                  editing={editing}
+                  onChange={(v) => updateField("birth_place", v)}
                 />
 
                 <Detail

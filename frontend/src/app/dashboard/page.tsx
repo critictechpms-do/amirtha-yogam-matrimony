@@ -531,6 +531,14 @@ export default function DashboardPage() {
                   <DetailItem label="Full Name" value={profile.display_name} />
                   <DetailItem label="Gender" value={profile.gender} />
                   <DetailItem
+                    label="Date of Birth"
+                    value={
+                      profile.date_of_birth
+                        ? formatDate(profile.date_of_birth)
+                        : null
+                    }
+                  />
+                  <DetailItem
                     label="Age"
                     value={profile.age ? `${profile.age} years` : null}
                   />
@@ -555,6 +563,8 @@ export default function DashboardPage() {
                   <DetailItem label="Nakshatra" value={profile.nakshatra} />
                   <DetailItem label="Lagnam" value={profile.lagnam} />
                   <DetailItem label="Gothram" value={profile.gothram} />
+                  <DetailItem label="Birth Time" value={profile.birth_time} />
+                  <DetailItem label="Birth Place" value={profile.birth_place} />
                   <DetailItem
                     label="Preferred Location"
                     value={profile.preferred_location}
