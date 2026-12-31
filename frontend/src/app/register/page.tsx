@@ -442,17 +442,17 @@ export default function RegisterPage() {
 
   if (!isAuthenticated && tab === "landing") {
     return (
-      <main className="min-h-screen overflow-hidden bg-[#fff9f1] text-[#351b20]">
-        <header className="relative z-10 border-b border-[#eadcc9] bg-[#fffaf4]/95">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3 sm:px-8">
-            <a href="/" className="flex min-w-0 items-center gap-3">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#8b1e2d] font-serif text-3xl font-bold text-white shadow-sm">அ</span>
+      <main className="relative flex min-h-screen flex-col overflow-x-hidden bg-[#fff9f1] text-[#351b20] lg:h-screen lg:min-h-0 lg:overflow-hidden">
+        <header className="relative z-20 h-[58px] shrink-0 border-b border-[#eadcc9] bg-[#fffaf4]/95">
+          <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-7 lg:px-10">
+            <a href="/" className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-[#8b1e2d] font-serif text-[27px] font-bold text-white shadow-sm">அ</span>
               <span className="min-w-0">
-                <span className="block font-serif text-xl font-bold leading-tight text-[#6f1826] sm:text-2xl">Amirtha Yogam</span>
-                <span className="block text-xs text-[#806d68] sm:text-sm">அமிர்த யோகம் மேட்ரிமோனி</span>
+                <span className="block font-serif text-[17px] font-bold leading-tight text-[#6f1826] sm:text-[19px]">Amirtha Yogam</span>
+                <span className="block text-[10px] leading-tight text-[#806d68] sm:text-xs">அமிர்த யோகம் மேட்ரிமோனி</span>
               </span>
             </a>
-            <nav className="flex shrink-0 items-center gap-5 text-sm font-semibold text-[#3f3431] sm:gap-9 sm:text-base">
+            <nav className="flex shrink-0 items-center gap-4 text-xs font-semibold text-[#3f3431] sm:gap-7 sm:text-sm">
               <a href="/" className="transition hover:text-[#8b1e2d]">Home</a>
               <a href="/#about" className="hidden transition hover:text-[#8b1e2d] sm:inline">About</a>
               <a href="/#help" className="hidden transition hover:text-[#8b1e2d] sm:inline">Help</a>
@@ -460,65 +460,63 @@ export default function RegisterPage() {
           </div>
         </header>
 
-        <div className="relative isolate mx-auto max-w-6xl px-4 pb-8 pt-7 sm:px-8 sm:pt-9">
-          <div aria-hidden="true" className="pointer-events-none absolute -left-20 top-48 h-72 w-72 rounded-full border border-[#ead8b8]/50" />
-          <div aria-hidden="true" className="pointer-events-none absolute -right-24 top-72 h-80 w-80 rounded-full border border-[#ead8b8]/50" />
+        <div className="relative mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-center px-4 py-3 sm:px-7 lg:min-h-0 lg:px-10 lg:py-2">
+          <div aria-hidden="true" className="pointer-events-none absolute -left-24 top-28 h-56 w-56 rounded-full border border-[#ead8b8]/50" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-24 top-44 h-64 w-64 rounded-full border border-[#ead8b8]/50" />
 
-          <section className="relative text-center">
-            <div aria-hidden="true" className="mb-1 font-serif text-5xl leading-none text-[#c49a43]">♧</div>
-            <div className="flex items-center justify-center gap-3 sm:gap-6">
-              <span aria-hidden="true" className="hidden font-serif text-4xl text-[#c49a43] sm:inline">❧</span>
-              <h1 className="font-serif text-3xl font-bold leading-[1.25] tracking-wide text-[#861c2b] sm:text-5xl">
+          <section className="relative shrink-0 text-center">
+            <div aria-hidden="true" className="mb-0 font-serif text-[30px] leading-[0.8] text-[#c49a43] sm:text-[34px]">♧</div>
+            <div className="flex items-center justify-center gap-2 sm:gap-5">
+              <span aria-hidden="true" className="hidden font-serif text-3xl text-[#c49a43] sm:inline">❧</span>
+              <h1 className="font-serif text-[clamp(23px,3vw,42px)] font-bold leading-[1.12] tracking-wide text-[#861c2b]">
                 மங்கலம் பொங்கும்<br />இல்லற வாழ்க்கை சுபம்
               </h1>
-              <span aria-hidden="true" className="hidden font-serif text-4xl text-[#c49a43] sm:inline">❧</span>
+              <span aria-hidden="true" className="hidden font-serif text-3xl text-[#c49a43] sm:inline">❧</span>
             </div>
+          </section>
 
-            <div className="relative mx-auto mt-6 max-w-5xl rounded-[3.2rem] border-[3px] border-[#c9a45b] bg-[#fffdf8] p-2 shadow-[0_18px_50px_rgba(104,65,39,0.13)] sm:mt-7 sm:p-3">
-              <div className="pointer-events-none absolute -inset-3 -z-10 rounded-[3.8rem] border border-[#d9bd80]" />
-              <div className="relative overflow-hidden rounded-[2.6rem] bg-[#ead8c4]">
+          <section className="relative mx-auto mt-3 w-full max-w-[1000px] shrink-0 lg:mt-3">
+            <div className="rounded-[2.5rem] border-[3px] border-[#c9a45b] bg-[#fffdf8] p-[6px] shadow-[0_12px_32px_rgba(104,65,39,0.13)] sm:p-2">
+              <div className="relative overflow-hidden rounded-[2rem] bg-[#ead8c4]">
                 <img
                   src="/images/heritage-5.jpg"
                   alt="Traditional Tamil wedding couple"
-                  className="h-[330px] w-full object-cover object-[center_38%] sm:h-[470px] lg:h-[520px]"
+                  className="h-[clamp(190px,31vh,300px)] w-full object-cover object-[center_38%]"
                 />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#4a241c]/20 to-transparent" />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#4a241c]/25 to-transparent" />
               </div>
-
-              <section className="relative z-10 mx-auto -mt-16 w-[96%] rounded-[2rem] border border-[#ead8c5] bg-[#fffaf4] px-4 py-5 shadow-[0_12px_30px_rgba(78,42,32,0.18)] sm:-mt-20 sm:px-8 sm:py-6">
-                <h2 className="text-center font-serif text-xl font-bold text-[#5e1724] sm:text-3xl">
+              <section className="relative z-10 mx-auto -mt-12 w-[96%] rounded-[1.55rem] border border-[#ead8c5] bg-[#fffaf4] px-3 py-3 shadow-[0_9px_24px_rgba(78,42,32,0.18)] sm:-mt-[66px] sm:px-6 sm:py-4">
+                <h2 className="text-center font-serif text-base font-bold text-[#5e1724] sm:text-xl">
                   Which type of user are you?
                 </h2>
-                <div aria-hidden="true" className="mx-auto my-3 flex max-w-52 items-center justify-center gap-3 text-[#b48b3e]">
-                  <span className="h-px flex-1 bg-[#c9a45b]" /><span className="text-xl">❧</span><span className="h-px flex-1 bg-[#c9a45b]" />
+                <div aria-hidden="true" className="mx-auto my-1.5 flex max-w-40 items-center justify-center gap-2 text-[#b48b3e]">
+                  <span className="h-px flex-1 bg-[#c9a45b]" /><span className="text-base">❧</span><span className="h-px flex-1 bg-[#c9a45b]" />
                 </div>
-
-                <div className="grid gap-5 sm:grid-cols-2 sm:gap-0">
-                  <div className="px-2 py-2 text-center sm:border-r sm:border-[#d9c9b9] sm:px-6">
-                    <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-[#f7e7e3] text-3xl text-[#8b1e2d]">♙+</div>
-                    <h3 className="font-serif text-xl font-bold text-[#6e1826]">New User</h3>
-                    <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-[#6f625e]">
+                <div className="grid grid-cols-2 gap-2 sm:gap-0">
+                  <div className="px-1 py-1 text-center sm:border-r sm:border-[#d9c9b9] sm:px-5">
+                    <div aria-hidden="true" className="mx-auto mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-[#f7e7e3] text-xl text-[#8b1e2d] sm:h-11 sm:w-11 sm:text-2xl">♙+</div>
+                    <h3 className="font-serif text-sm font-bold text-[#6e1826] sm:text-base">New User</h3>
+                    <p className="mx-auto mt-1 max-w-[230px] text-[10px] leading-4 text-[#6f625e] sm:text-xs sm:leading-5">
                       Create your account and begin your matrimonial journey.
                     </p>
                     <button
                       type="button"
                       onClick={() => { setTab("register"); setMsg(""); setRegistrationSuccess(false); }}
-                      className="mt-5 inline-flex min-w-52 items-center justify-center gap-3 rounded-full bg-gradient-to-r from-[#7c1726] to-[#a62b3b] px-7 py-3 text-base font-bold text-white shadow-md transition hover:-translate-y-0.5 hover:shadow-lg"
+                      className="mt-2 inline-flex min-h-9 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#7c1726] to-[#a62b3b] px-4 text-[11px] font-bold text-white shadow-md transition hover:shadow-lg sm:min-h-10 sm:px-6 sm:text-sm"
                     >
                       Create New Account <span aria-hidden="true">→</span>
                     </button>
                   </div>
-
-                  <div className="px-2 py-2 text-center sm:px-6">
-                    <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-[#f7e7e3] text-3xl text-[#8b1e2d]">♙</div>
-                    <h3 className="font-serif text-xl font-bold text-[#6e1826]">Existing User</h3>
-                    <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-[#6f625e]">
+                  <div className="px-1 py-1 text-center sm:px-5">
+                    <div aria-hidden="true" className="mx-auto mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-[#f7e7e3] text-xl text-[#8b1e2d] sm:h-11 sm:w-11 sm:text-2xl">♙</div>
+                    <h3 className="font-serif text-sm font-bold text-[#6e1826] sm:text-base">Existing User</h3>
+                    <p className="mx-auto mt-1 max-w-[230px] text-[10px] leading-4 text-[#6f625e] sm:text-xs sm:leading-5">
                       Already registered? Sign in to continue to your account.
                     </p>
                     <button
                       type="button"
                       onClick={() => { setTab("login"); setMsg(""); setRegistrationSuccess(false); }}
-                      className="mt-5 inline-flex min-w-52 items-center justify-center gap-3 rounded-full border-2 border-[#8b1e2d] bg-transparent px-7 py-[11px] text-base font-bold text-[#811b2a] transition hover:-translate-y-0.5 hover:bg-[#8b1e2d] hover:text-white"
+                      className="mt-2 inline-flex min-h-9 items-center justify-center gap-2 rounded-full border-2 border-[#8b1e2d] px-5 text-[11px] font-bold text-[#811b2a] transition hover:bg-[#8b1e2d] hover:text-white sm:min-h-10 sm:px-7 sm:text-sm"
                     >
                       Sign In <span aria-hidden="true">→</span>
                     </button>
@@ -528,37 +526,35 @@ export default function RegisterPage() {
             </div>
           </section>
 
-          <section className="relative mx-auto mt-9 max-w-5xl rounded-[1.5rem] border-2 border-[#c9a45b] bg-[#fffaf2] px-5 py-5 shadow-sm sm:mt-10 sm:px-8 sm:py-6">
-            <span aria-hidden="true" className="absolute left-2 top-1 text-2xl text-[#c9a45b]">❧</span>
-            <span aria-hidden="true" className="absolute right-2 top-1 rotate-90 text-2xl text-[#c9a45b]">❧</span>
-            <span aria-hidden="true" className="absolute bottom-1 left-2 -rotate-90 text-2xl text-[#c9a45b]">❧</span>
-            <span aria-hidden="true" className="absolute bottom-1 right-2 rotate-180 text-2xl text-[#c9a45b]">❧</span>
-            <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
-              <div aria-hidden="true" className="hidden shrink-0 font-serif text-7xl text-[#9b8157] sm:block">திரு</div>
-              <div className="min-w-0 flex-1">
-                <div className="mb-3 flex justify-center sm:justify-start">
-                  <span className="rounded-full bg-[#8b1e2d] px-5 py-2 font-serif text-base font-bold text-white">திருக்குறள் · 45</span>
-                </div>
-                <p className="font-serif text-lg font-bold leading-8 text-[#861c2b] sm:text-xl">
+          <section className="relative mx-auto mt-3 w-full max-w-[1000px] shrink-0 rounded-[1.1rem] border-[1.5px] border-[#c9a45b] bg-[#fffaf2] px-4 py-2.5 shadow-sm sm:px-6">
+            <span aria-hidden="true" className="absolute left-1 top-0 text-lg text-[#c9a45b]">❧</span>
+            <span aria-hidden="true" className="absolute right-1 top-0 rotate-90 text-lg text-[#c9a45b]">❧</span>
+            <span aria-hidden="true" className="absolute bottom-0 left-1 -rotate-90 text-lg text-[#c9a45b]">❧</span>
+            <span aria-hidden="true" className="absolute bottom-0 right-1 rotate-180 text-lg text-[#c9a45b]">❧</span>
+            <div className="flex items-center justify-center gap-3 sm:gap-5">
+              <div aria-hidden="true" className="hidden shrink-0 font-serif text-4xl leading-none text-[#9b8157] sm:block">திரு</div>
+              <div className="min-w-0 flex-1 text-center">
+                <span className="mb-1 inline-flex rounded-full bg-[#8b1e2d] px-3 py-1 font-serif text-[11px] font-bold text-white sm:text-xs">திருக்குறள் · 45</span>
+                <p className="font-serif text-[clamp(12px,1.35vw,17px)] font-bold leading-snug text-[#861c2b]">
                   அன்பும் அறனும் உடைத்தாயின் இல்வாழ்க்கை பண்பும் பயனும் அது
                 </p>
-                <p className="mt-2 text-sm leading-6 text-[#514643]">
+                <p className="mt-1 text-[10px] leading-snug text-[#514643] sm:text-xs">
                   “If family life is rooted in love and virtue, that itself is its grace and true fruit.”
+                  <span className="ml-2 whitespace-nowrap font-bold text-[#3d302d]">— Tiruvalluvar</span>
                 </p>
-                <p className="mt-2 text-right text-sm font-bold text-[#3d302d]">— Tiruvalluvar</p>
               </div>
             </div>
           </section>
 
-          <footer className="mx-auto mt-8 grid max-w-5xl grid-cols-1 items-center gap-4 border-t border-[#e6d8c5] py-5 text-center sm:grid-cols-3 sm:gap-0">
-            <div className="flex items-center justify-center gap-3 text-[#8b1e2d] sm:border-r sm:border-[#d9c9b9] sm:py-2">
-              <span className="text-3xl">♢</span><span className="text-left"><strong className="block font-serif">Verified Profiles</strong><small className="text-[#675b57]">சரிபார்க்கப்பட்ட சுயவிவரங்கள்</small></span>
+          <footer className="mx-auto mt-2 grid w-full max-w-[1000px] shrink-0 grid-cols-3 items-center border-t border-[#e6d8c5] py-2 text-center">
+            <div className="flex items-center justify-center gap-1.5 text-[#8b1e2d] sm:gap-2">
+              <span className="text-xl sm:text-2xl">♢</span><span className="text-left"><strong className="block text-[10px] sm:text-xs">Verified Profiles</strong><small className="hidden text-[10px] text-[#675b57] sm:block">சரிபார்க்கப்பட்ட சுயவிவரங்கள்</small></span>
             </div>
-            <div className="flex items-center justify-center gap-3 text-[#8b1e2d] sm:border-r sm:border-[#d9c9b9] sm:py-2">
-              <span className="text-3xl">♧</span><span className="text-left"><strong className="block font-serif">Family Oriented</strong><small className="text-[#675b57]">குடும்ப நம்பிக்கை</small></span>
+            <div className="flex items-center justify-center gap-1.5 border-x border-[#d9c9b9] text-[#8b1e2d] sm:gap-2">
+              <span className="text-xl sm:text-2xl">♧</span><span className="text-left"><strong className="block text-[10px] sm:text-xs">Family Oriented</strong><small className="hidden text-[10px] text-[#675b57] sm:block">குடும்ப நம்பிக்கை</small></span>
             </div>
-            <div className="flex items-center justify-center gap-3 text-[#8b1e2d] sm:py-2">
-              <span className="text-3xl">♙</span><span className="text-left"><strong className="block font-serif">100% Privacy</strong><small className="text-[#675b57]">தனியுரிமை பாதுகாப்பு</small></span>
+            <div className="flex items-center justify-center gap-1.5 text-[#8b1e2d] sm:gap-2">
+              <span className="text-xl sm:text-2xl">♙</span><span className="text-left"><strong className="block text-[10px] sm:text-xs">100% Privacy</strong><small className="hidden text-[10px] text-[#675b57] sm:block">தனியுரிமை பாதுகாப்பு</small></span>
             </div>
           </footer>
         </div>
