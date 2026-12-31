@@ -15,7 +15,28 @@ import {
   socialLogin,
 } from "@/lib/api";
 
-type Tab = "start" | "pre-register" | "register" | "login" | "wizard";
+type Tab = "register" | "login" | "wizard";
+
+const COMMUNITY_OPTIONS = [
+  "Agamudayar", "Agarwal", "Agnikula Kshatriya", "Ahir", "Arora",
+  "Arya Vysya", "Baniya", "Brahmin - Iyer", "Brahmin - Iyengar",
+  "Brahmin - Madhwa", "Brahmin - Namboodiri", "Brahmin - Other",
+  "Chettiar", "Devanga", "Gounder", "Gramani", "Jain - Digambar",
+  "Jain - Shwetambar", "Jat", "Kamma", "Kapu", "Karuneegar",
+  "Kongu Vellala Gounder", "Kshatriya", "Kulalar", "Kuruba",
+  "Lingayat", "Maratha", "Marwari", "Mudaliar", "Mukkulathor",
+  "Nadar", "Naidu", "Nair", "Pillai", "Reddy", "Saurashtra",
+  "Scheduled Caste", "Scheduled Tribe", "Sengunthar", "Setti Balija",
+  "Vanniyar", "Vellalar", "Vishwakarma", "Yadav",
+  "Adi Dravidar", "Arunthathiyar", "Besta", "Bunt", "Chambhar",
+  "Chandravanshi Kahar", "Ezhava", "Gavara", "Goud", "Gowda",
+  "Gujjar", "Kallar", "Khatri", "Koli", "Komati",
+  "Kuravan", "Mahar", "Mala", "Mangalorean", "Meena",
+  "Nayak", "Padmasali", "Parkava Kulam", "Pattinavar",
+  "Rajput", "Ramgarhia", "Saliya", "Sathwara", "Thakur",
+  "Thiyya", "Vokkaliga", "Other"
+] as const;
+
 
 type GoogleTokenResponse = {
   access_token?: string;
@@ -58,7 +79,7 @@ function calculateAgeFromDateOfBirth(value: string): number | null {
 export default function RegisterPage() {
   const router = useRouter();
 
-  const [tab, setTab] = useState<Tab>("start");
+  const [tab, setTab] = useState<Tab>("login");
   const [authChecking, setAuthChecking] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
@@ -108,9 +129,9 @@ export default function RegisterPage() {
   const [googleReady, setGoogleReady] = useState(false);
   const [selectedPhotos, setSelectedPhotos] = useState<File[]>([]);
   const [registrationSuccess, setRegistrationSuccess] = useState(false);
-  const [continueToWizardAfterLogin, setContinueToWizardAfterLogin] = useState(false);
-  const [profileFor, setProfileFor] = useState("Myself");
-  const [initialCommunity, setInitialCommunity] = useState("");
+  const [registrationStep, setRegistrationStep] = useState(1);
+  const [profileCreatedFor, setProfileCreatedFor] = useState("Myself");
+  const [onboardingStarted, setOnboardingStarted] = useState(false);
 
   useEffect(() => {
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -183,7 +204,7 @@ export default function RegisterPage() {
 
       await socialLogin("google", accessToken);
       setIsAuthenticated(true);
-      router.push("/dashboard");
+      router.push(onboardingStarted ? "/register?tab=wizard" : "/dashboard");
     } catch (err) {
       setMsg(
         err instanceof Error
@@ -247,33 +268,26 @@ export default function RegisterPage() {
     setRegistrationSuccess(false);
 
     try {
-      const creatorMap: Record<string, string> = {
-        Myself: "Self",
-        Son: "Parent",
-        Daughter: "Parent",
-        Brother: "Sibling",
-        Sister: "Sibling",
-        "Friend / Relative": "Relative",
-      };
+      const creatorCategory =
+        profileCreatedFor === "Myself"
+          ? "Self"
+          : ["Daughter", "Son"].includes(profileCreatedFor)
+            ? "Parent"
+            : ["Sister", "Brother"].includes(profileCreatedFor)
+              ? "Sibling"
+              : "Relative";
 
       await registerUser({
         ...authForm,
+        profile_created_by: creatorCategory,
         email: authForm.email.trim().toLowerCase(),
         full_name: authForm.full_name.trim(),
         mobile_number: authForm.mobile_number.trim(),
-        gender: (profileFor === "Son" || profileFor === "Brother" ? "Groom" : profileFor === "Daughter" || profileFor === "Sister" ? "Bride" : authForm.gender),
-        profile_created_by: creatorMap[profileFor] || "Self",
       });
+      setOnboardingStarted(true);
 
-      setWizard((current) => ({
-        ...current,
-        full_name: authForm.full_name.trim(),
-        gender: (profileFor === "Son" || profileFor === "Brother" ? "Groom" : profileFor === "Daughter" || profileFor === "Sister" ? "Bride" : authForm.gender),
-        community: initialCommunity,
-      }));
-      setContinueToWizardAfterLogin(true);
       setRegistrationSuccess(true);
-      setMsg("Account created successfully. Please sign in to continue your profile.");
+      setMsg("Registered successfully!");
     } catch (err) {
       setMsg(
         err instanceof Error
@@ -299,14 +313,7 @@ export default function RegisterPage() {
         authForm.password
       );
 
-      if (continueToWizardAfterLogin) {
-        setIsAuthenticated(true);
-        setTab("wizard");
-        setStep(1);
-        setMsg("");
-      } else {
-        router.push("/dashboard");
-      }
+      router.push(onboardingStarted ? "/register?tab=wizard" : "/dashboard");
     } catch (err) {
       setMsg(
         err instanceof Error
@@ -651,13 +658,13 @@ export default function RegisterPage() {
             <h1 className="font-serif text-xl font-bold leading-tight text-[#302326]">Amirtha Yogam</h1>
             <p className="mt-0.5 text-xs text-[#8b7772]">அமிர்த யோகம் மேட்ரிமோனி</p>
           </div>
-          <button type="button" onClick={() => setTab("start")} aria-label="Back to welcome screen" className="rounded-full p-2 text-[#806d69] transition hover:bg-[#f8f1e9] hover:text-[#8b1e2d]">
+          <button type="button" onClick={() => router.push("/")} aria-label="Close sign in" className="rounded-full p-2 text-[#806d69] transition hover:bg-[#f8f1e9] hover:text-[#8b1e2d]">
             <span className="text-2xl leading-none">×</span>
           </button>
         </header>
 
         {/* Sign In / Register Account tabs */}
-        {tab !== "wizard" && tab !== "start" && tab !== "pre-register" && (
+        {tab !== "wizard" && (
           <div className="grid grid-cols-2 gap-1 rounded-none border-x border-[#ead9c5] bg-white px-5 py-3">
             {[{ value: "login", label: "Sign In" }, { value: "register", label: "Register Account" }].map((item) => (
               <button key={item.value} type="button" disabled={loading} onClick={() => { setTab(item.value as Tab); setMsg(""); setRegistrationSuccess(false); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${tab === item.value ? "border-[#8b1e2d] bg-[#fbf3f1] text-[#8b1e2d] shadow-sm" : "border-transparent text-[#6b5b58] hover:bg-[#faf7f2] hover:text-[#8b1e2d]"}`}>
@@ -699,96 +706,39 @@ export default function RegisterPage() {
           </div>
         )}
 
-        {/* First screen: choose login or new profile */}
-        {tab === "start" && (
-          <section className="luxury-card card-entrance rounded-b-[1.5rem] border-t-0 p-6 sm:p-8">
-            <div className="mb-8 text-center">
-              <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#8b1e2d]">Welcome</p>
-              <h2 className="mt-2 font-serif text-2xl font-bold text-[#302326] sm:text-3xl">Begin Your Journey</h2>
-              <p className="mt-3 text-sm leading-6 text-[#766765]">Choose how you would like to continue with Amirtha Yogam.</p>
-            </div>
-            <div className="space-y-4">
-              <button type="button" onClick={() => { setTab("login"); setMsg(""); }} className="gold-button w-full rounded-xl py-4 text-sm font-bold">Already Registered? Login</button>
-              <button type="button" onClick={() => { setTab("pre-register"); setMsg(""); }} className="w-full rounded-xl border border-[#8b1e2d] bg-white py-4 text-sm font-bold text-[#8b1e2d] transition hover:bg-[#fbf3f1]">New User? Create Profile</button>
-            </div>
-          </section>
-        )}
-
-        {/* New profile details collected before account sign-up */}
-        {tab === "pre-register" && (
-          <section className="luxury-card card-entrance rounded-b-[1.5rem] border-t-0 p-6 sm:p-8">
-            <div className="mb-7">
-              <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#8b1e2d]">New profile</p>
-              <h2 className="mt-2 font-serif text-2xl font-bold text-[#302326]">Profile Details</h2>
-              <p className="mt-2 text-sm leading-6 text-[#766765]">Tell us who this profile is for. You can complete the remaining details after creating your account.</p>
-            </div>
-            <div className="space-y-5">
-              <div>
-                <label className={labelClass}>Community</label>
-                <input value={initialCommunity} onChange={(e) => { setInitialCommunity(e.target.value); setWizard((current) => ({ ...current, community: e.target.value })); }} placeholder="Enter community" className={inputClass} required />
-              </div>
-              <div>
-                <label className={labelClass}>Who is this profile for?</label>
-                <select value={profileFor} onChange={(e) => setProfileFor(e.target.value)} className={selectClass}>
-                  <option value="Myself">Myself</option>
-                  <option value="Son">Son</option>
-                  <option value="Daughter">Daughter</option>
-                  <option value="Brother">Brother</option>
-                  <option value="Sister">Sister</option>
-                  <option value="Friend / Relative">Friend / Relative</option>
-                </select>
-              </div>
-              {(profileFor === "Myself" || profileFor === "Friend / Relative") && (
-                <div>
-                  <label className={labelClass}>Profile Gender</label>
-                  <select value={authForm.gender} onChange={(e) => setAuthForm({ ...authForm, gender: e.target.value })} className={selectClass}>
-                    <option value="Bride">Bride</option>
-                    <option value="Groom">Groom</option>
-                  </select>
-                </div>
-              )}
-              <div>
-                <label className={labelClass}>Profile Name</label>
-                <input required value={authForm.full_name} onChange={(e) => { setAuthForm({ ...authForm, full_name: e.target.value }); setWizard((current) => ({ ...current, full_name: e.target.value })); }} placeholder="Enter the profile name" className={inputClass} />
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setTab("start")} className="w-1/3 rounded-xl border border-[#ead9c5] px-4 py-3 text-sm font-semibold text-[#655454]">Back</button>
-                <button type="button" disabled={!initialCommunity.trim() || !authForm.full_name.trim()} onClick={() => { setWizard((current) => ({ ...current, full_name: authForm.full_name.trim(), community: initialCommunity, gender: (profileFor === "Son" || profileFor === "Brother" ? "Groom" : profileFor === "Daughter" || profileFor === "Sister" ? "Bride" : authForm.gender) })); setAuthForm((current) => ({ ...current, gender: (profileFor === "Son" || profileFor === "Brother" ? "Groom" : profileFor === "Daughter" || profileFor === "Sister" ? "Bride" : authForm.gender) })); setTab("register"); }} className="gold-button flex-1 rounded-xl py-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50">Continue to Sign Up</button>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* Registration */}
+        {/* Registration onboarding */}
         {tab === "register" && (
           <section className="luxury-card card-entrance rounded-b-[1.5rem] border-t-0 p-6 sm:p-8">
-            <div className="mb-8">
+            <div className="mb-7">
               <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#8b1e2d]">
                 Begin your journey
               </p>
               <h2 className="mt-2 font-serif text-2xl font-bold text-white sm:text-3xl">
-                Create Your Account
+                Create Your Matrimony Profile
               </h2>
               <p className="mt-2 text-sm leading-6 text-[#766765]">
-                Create your secure account to begin your Amirtha Yogam journey.
+                Complete these quick steps to get started with Amirtha Yogam.
               </p>
             </div>
 
-            <button type="button" onClick={() => { setTab("pre-register"); setMsg(""); }} className="mb-5 text-xs font-semibold text-[#8b1e2d] hover:underline">← Back to profile details</button>
-            {registrationSuccess ? (
-              <div className="py-10 text-center">
-                <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-[#d8bd91] bg-[#fbf4e9] text-4xl text-[#8b1e2d] shadow-[0_0_35px_rgba(139,30,45,.08)]">
-                  ✓
+            <div className="mb-7 flex gap-2">
+              {[1, 2, 3].map((number) => (
+                <div key={number} className="flex-1">
+                  <div className={`h-1.5 rounded-full ${number <= registrationStep ? "bg-[#8b1e2d]" : "bg-[#eadfd4]"}`} />
+                  <p className={`mt-2 text-center text-[11px] font-semibold ${number === registrationStep ? "text-[#8b1e2d]" : "text-[#9b8580]"}`}>
+                    {number === 1 ? "Profile details" : number === 2 ? "Photo & language" : "Account"}
+                  </p>
                 </div>
+              ))}
+            </div>
 
-                <h3 className="mt-6 font-serif text-2xl font-bold text-white">
-                  Registered successfully!
-                </h3>
-
-                <p className="mt-3 text-sm text-[#766765]">
-                  Your account has been created. Sign in with the email and password you just registered to continue your profile.
+            {registrationSuccess ? (
+              <div className="py-8 text-center">
+                <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-[#d8bd91] bg-[#fbf4e9] text-4xl text-[#8b1e2d]">✓</div>
+                <h3 className="mt-6 font-serif text-2xl font-bold text-white">Account created successfully!</h3>
+                <p className="mt-3 text-sm leading-6 text-[#766765]">
+                  Please sign in with the email and password you just registered. We will then continue to your matrimonial profile.
                 </p>
-
                 <button
                   type="button"
                   onClick={() => {
@@ -796,92 +746,223 @@ export default function RegisterPage() {
                     setMsg("");
                     setTab("login");
                   }}
-                  className="gold-button mt-8 rounded-xl px-8 py-3 text-sm font-bold"
+                  className="gold-button mt-8 w-full rounded-xl py-4 text-sm font-bold"
                 >
-                  Sign In to Your Account
+                  Continue to Sign In
                 </button>
               </div>
             ) : (
-              <form onSubmit={handleRegister} className="space-y-6">
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <div>
-                    <label className={labelClass}>Full Name</label>
-                    <input
-                      required
-                      placeholder="Enter your full name"
-                      value={authForm.full_name}
-                      onChange={(e) =>
-                        setAuthForm({ ...authForm, full_name: e.target.value })
-                      }
-                      className={inputClass}
-                    />
+              <>
+                {registrationStep === 1 && (
+                  <div className="space-y-5">
+                    <div>
+                      <label className={labelClass}>Select Community</label>
+                      <input
+                        required
+                        list="amirtha-community-options"
+                        value={wizard.community}
+                        onChange={(e) => setWizard({ ...wizard, community: e.target.value })}
+                        className={inputClass}
+                        placeholder="Type to search or select a community"
+                      />
+                      <datalist id="amirtha-community-options">
+                        {COMMUNITY_OPTIONS.map((community) => (
+                          <option key={community} value={community} />
+                        ))}
+                      </datalist>
+                      <p className="mt-1 text-xs text-[#8b7d79]">Start typing to find a community, then choose a suggested option.</p>
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Profile Created For</label>
+                      <select
+                        required
+                        value={profileCreatedFor}
+                        onChange={(e) => setProfileCreatedFor(e.target.value)}
+                        className={selectClass}
+                      >
+                        <option value="Myself">Myself</option>
+                        <option value="Daughter">Daughter</option>
+                        <option value="Son">Son</option>
+                        <option value="Sister">Sister</option>
+                        <option value="Brother">Brother</option>
+                        <option value="Relative">Relative</option>
+                        <option value="Friend">Friend</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Profile Name</label>
+                      <input
+                        required
+                        value={wizard.full_name}
+                        onChange={(e) => setWizard({ ...wizard, full_name: e.target.value })}
+                        className={inputClass}
+                        placeholder="Enter the name of the person"
+                      />
+                    </div>
+
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <div>
+                        <label className={labelClass}>Profile Gender</label>
+                        <select
+                          value={wizard.gender}
+                          onChange={(e) => setWizard({ ...wizard, gender: e.target.value })}
+                          className={selectClass}
+                        >
+                          <option value="Bride">Bride</option>
+                          <option value="Groom">Groom</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelClass}>Marital Status</label>
+                        <select
+                          value={wizard.marital_status}
+                          onChange={(e) => setWizard({ ...wizard, marital_status: e.target.value })}
+                          className={selectClass}
+                        >
+                          <option value="Never Married">Never Married</option>
+                          <option value="Divorced">Divorced</option>
+                          <option value="Widowed">Widowed</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!wizard.community.trim() || !wizard.full_name.trim() || loading}
+                      onClick={() => {
+                        setAuthForm({ ...authForm, full_name: wizard.full_name });
+                        setRegistrationStep(2);
+                        setMsg("");
+                      }}
+                      className="gold-button w-full rounded-xl py-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Continue to Step 2
+                    </button>
                   </div>
+                )}
 
-                  <div>
-                    <label className={labelClass}>Email Address</label>
-                    <input
-                      required
-                      type="email"
-                      placeholder="Enter your email"
-                      value={authForm.email}
-                      onChange={(e) =>
-                        setAuthForm({ ...authForm, email: e.target.value })
-                      }
-                      className={inputClass}
-                    />
+                {registrationStep === 2 && (
+                  <div className="space-y-5">
+                    <div>
+                      <label className={labelClass}>Mother Tongue</label>
+                      <select
+                        required
+                        value={wizard.mother_tongue}
+                        onChange={(e) => setWizard({ ...wizard, mother_tongue: e.target.value })}
+                        className={selectClass}
+                      >
+                        {["Tamil", "Telugu", "Malayalam", "Kannada", "Hindi", "English", "Bengali", "Marathi", "Gujarati", "Punjabi", "Urdu", "Odia", "Assamese", "Konkani", "Sanskrit", "Other"].map((language) => (
+                          <option key={language} value={language}>{language}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>Profile Photos (up to 5)</label>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                        onChange={(e) => {
+                          const files = Array.from(e.target.files ?? []);
+                          if (files.length > 5) {
+                            setMsg("Please select a maximum of 5 photos.");
+                            setSelectedPhotos(files.slice(0, 5));
+                            return;
+                          }
+                          setSelectedPhotos(files);
+                          setMsg("");
+                        }}
+                        className={`${inputClass} h-auto py-3`}
+                      />
+                      <p className="mt-2 text-xs leading-5 text-[#8b7d79]">
+                        You can select up to 5 photos. Each photo must be 5 MB or smaller. Photos will be uploaded when you submit your completed profile after signing in.
+                      </p>
+                      {selectedPhotos.length > 0 && (
+                        <p className="mt-2 text-xs font-semibold text-[#8b1e2d]">
+                          {selectedPhotos.length} photo(s) selected.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex gap-3">
+                      <button type="button" onClick={() => setRegistrationStep(1)} className="w-1/3 rounded-xl border border-[#ead9c5] py-4 text-sm font-semibold text-[#8b1e2d]">
+                        Back
+                      </button>
+                      <button type="button" onClick={() => { setRegistrationStep(3); setMsg(""); }} className="gold-button flex-1 rounded-xl py-4 text-sm font-bold">
+                        Continue to Registration
+                      </button>
+                    </div>
                   </div>
+                )}
 
-                  <div>
-                    <label className={labelClass}>Mobile Number</label>
-                    <input
-                      required
-                      type="tel"
-                      inputMode="numeric"
-                      placeholder="Enter mobile number"
-                      value={authForm.mobile_number}
-                      onChange={(e) =>
-                        setAuthForm({ ...authForm, mobile_number: e.target.value })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Password</label>
-                    <input
-                      required
-                      type="password"
-                      minLength={8}
-                      placeholder="Minimum 8 characters"
-                      value={authForm.password}
-                      onChange={(e) =>
-                        setAuthForm({ ...authForm, password: e.target.value })
-                      }
-                      className={inputClass}
-                    />
-                  </div>
-
-
-                </div>
-
-                <div className="border-t border-white/10 pt-6">
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="gold-button w-full rounded-xl py-4 text-sm font-bold tracking-wide disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {loading ? "Creating Account..." : "Create Account"}
-                  </button>
-
-                  <div className="mt-5 flex items-center gap-3 text-[11px] font-medium tracking-wide text-[#8b7d79]">
-                    <span className="h-px flex-1 bg-[#eadfd4]" />OR CONTINUE WITH<span className="h-px flex-1 bg-[#eadfd4]" />
-                  </div>
-                  <button type="button" onClick={handleGoogleLogin} disabled={loading || !googleReady} className="mt-4 flex w-full items-center justify-center gap-3 rounded-full border border-[#e7ddd5] bg-white py-3 text-sm font-semibold text-[#514144] transition hover:border-[#c9ad83] hover:bg-[#fffdfa] disabled:cursor-not-allowed disabled:opacity-60">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#eee] font-bold text-[#4285F4]">G</span>{loading ? "Connecting..." : googleReady ? "Continue with Google" : "Loading Google..."}
-                  </button>
-                  <p className="mt-4 text-center text-xs text-[#8b7d79]">By registering, you agree to our terms and conditions.</p>
-                </div>
-              </form>
+                {registrationStep === 3 && (
+                  <form onSubmit={handleRegister} className="space-y-5">
+                    <div>
+                      <label className={labelClass}>Account Holder Name</label>
+                      <input
+                        required
+                        value={authForm.full_name}
+                        onChange={(e) => setAuthForm({ ...authForm, full_name: e.target.value })}
+                        className={inputClass}
+                        placeholder="Enter your name"
+                      />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Email Address</label>
+                      <input
+                        required
+                        type="email"
+                        value={authForm.email}
+                        onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
+                        className={inputClass}
+                        placeholder="Enter your email"
+                      />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Mobile Number</label>
+                      <input
+                        required
+                        type="tel"
+                        inputMode="numeric"
+                        value={authForm.mobile_number}
+                        onChange={(e) => setAuthForm({ ...authForm, mobile_number: e.target.value })}
+                        className={inputClass}
+                        placeholder="Enter mobile number"
+                      />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Password</label>
+                      <input
+                        required
+                        type="password"
+                        minLength={8}
+                        value={authForm.password}
+                        onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })}
+                        className={inputClass}
+                        placeholder="Minimum 8 characters"
+                      />
+                    </div>
+                    <div className="flex gap-3 border-t border-[#eadfd4] pt-5">
+                      <button type="button" onClick={() => setRegistrationStep(2)} className="w-1/3 rounded-xl border border-[#ead9c5] py-4 text-sm font-semibold text-[#8b1e2d]">
+                        Back
+                      </button>
+                      <button type="submit" disabled={loading} className="gold-button flex-1 rounded-xl py-4 text-sm font-bold disabled:opacity-50">
+                        {loading ? "Creating Account..." : "Create Account"}
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] font-medium tracking-wide text-[#8b7d79]">
+                      <span className="h-px flex-1 bg-[#eadfd4]" />OR CONTINUE WITH<span className="h-px flex-1 bg-[#eadfd4]" />
+                    </div>
+                    <button type="button" onClick={handleGoogleLogin} disabled={loading || !googleReady} className="flex w-full items-center justify-center gap-3 rounded-full border border-[#e7ddd5] bg-white py-3 text-sm font-semibold text-[#514144] disabled:opacity-60">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full border border-[#eee] font-bold text-[#4285F4]">G</span>
+                      {loading ? "Connecting..." : googleReady ? "Continue with Google" : "Loading Google..."}
+                    </button>
+                  </form>
+                )}
+              </>
             )}
           </section>
         )}
@@ -901,7 +982,6 @@ export default function RegisterPage() {
               </p>
             </div>
 
-            <button type="button" onClick={() => { setTab("start"); setMsg(""); }} className="mb-5 text-xs font-semibold text-[#8b1e2d] hover:underline">← Back</button>
             <form onSubmit={handleLogin} className="space-y-5">
               <div>
                 <label className={labelClass}>Email Address</label>
