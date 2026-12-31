@@ -79,7 +79,7 @@ function calculateAgeFromDateOfBirth(value: string): number | null {
 export default function RegisterPage() {
   const router = useRouter();
 
-  const [tab, setTab] = useState<Tab>("login");
+  const [tab, setTab] = useState<Tab>("register");
   const [authChecking, setAuthChecking] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
@@ -666,7 +666,7 @@ export default function RegisterPage() {
         {/* Sign In / Register Account tabs */}
         {tab !== "wizard" && (
           <div className="grid grid-cols-2 gap-1 rounded-none border-x border-[#ead9c5] bg-white px-5 py-3">
-            {[{ value: "login", label: "Sign In" }, { value: "register", label: "Register Account" }].map((item) => (
+            {[{ value: "register", label: "Register Account" }, { value: "login", label: "Sign In" }].map((item) => (
               <button key={item.value} type="button" disabled={loading} onClick={() => { setTab(item.value as Tab); setMsg(""); setRegistrationSuccess(false); }} className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${tab === item.value ? "border-[#8b1e2d] bg-[#fbf3f1] text-[#8b1e2d] shadow-sm" : "border-transparent text-[#6b5b58] hover:bg-[#faf7f2] hover:text-[#8b1e2d]"}`}>
                 {item.label}
               </button>
