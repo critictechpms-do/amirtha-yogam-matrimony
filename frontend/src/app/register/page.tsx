@@ -15,7 +15,7 @@ import {
   socialLogin,
 } from "@/lib/api";
 
-type Tab = "register" | "login" | "wizard";
+type Tab = "landing" | "register" | "login" | "wizard";
 
 const PENDING_PROFILE_KEY = "amirtha_pending_profile_setup";
 
@@ -81,7 +81,7 @@ function calculateAgeFromDateOfBirth(value: string): number | null {
 export default function RegisterPage() {
   const router = useRouter();
 
-  const [tab, setTab] = useState<Tab>("register");
+  const [tab, setTab] = useState<Tab>("landing");
   const [authChecking, setAuthChecking] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
@@ -440,6 +440,93 @@ export default function RegisterPage() {
     );
   }
 
+  if (!isAuthenticated && tab === "landing") {
+    return (
+      <main className="min-h-screen bg-[#fffaf4] px-4 py-5 text-[#342326] sm:px-6">
+        <div className="mx-auto max-w-6xl">
+          <header className="mb-7 flex items-center gap-3 border-b border-[#ead9c5] pb-5">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#8b1e2d] text-2xl font-bold text-white">அ</div>
+            <div>
+              <h1 className="font-serif text-xl font-bold text-[#302326]">Amirtha Yogam</h1>
+              <p className="text-xs text-[#8b7772]">அமிர்த யோகம் மேட்ரிமோனி</p>
+            </div>
+          </header>
+
+          <section className="text-center">
+            <p className="mb-5 font-serif text-2xl font-bold leading-snug text-[#8b1e2d] sm:text-4xl">
+              மங்கலம் பொங்கும்<br className="sm:hidden" /> இல்லற வாழ்க்கை சுபம்
+            </p>
+
+            <div className="relative mx-auto max-w-5xl overflow-hidden rounded-[2rem] border-4 border-[#d6b36d] bg-[#f2e5d8] p-2 shadow-[0_20px_60px_rgba(92,42,39,.16)]">
+              <img
+                src="/images/heritage-5.jpg"
+                alt="Traditional Tamil wedding couple"
+                className="h-[280px] w-full rounded-[1.5rem] object-cover sm:h-[430px]"
+              />
+
+              <div className="relative z-10 mx-auto -mt-16 w-[94%] rounded-[1.8rem] border border-[#ead9c5] bg-[#fffdf9]/[0.97] p-5 shadow-xl sm:-mt-20 sm:p-7">
+                <h2 className="mb-5 font-serif text-xl font-bold text-[#5c1824] sm:text-2xl">
+                  Which type of user are you?
+                </h2>
+
+                <div className="grid gap-5 sm:grid-cols-2 sm:gap-0">
+                  <div className="px-2 py-3 sm:border-r sm:border-[#d8c7b7] sm:px-5">
+                    <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#f8e5e3] text-3xl text-[#8b1e2d]">♙+</div>
+                    <h3 className="font-serif text-lg font-bold text-[#5c1824]">New User</h3>
+                    <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-[#766765]">
+                      Create your account and begin your matrimonial profile.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => { setTab("register"); setMsg(""); setRegistrationSuccess(false); }}
+                      className="mt-5 rounded-full bg-[#8b1e2d] px-8 py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#741725]"
+                    >
+                      Create New Account →
+                    </button>
+                  </div>
+
+                  <div className="px-2 py-3 sm:px-5">
+                    <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#f8e5e3] text-3xl text-[#8b1e2d]">♙</div>
+                    <h3 className="font-serif text-lg font-bold text-[#5c1824]">Existing User</h3>
+                    <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-[#766765]">
+                      Already registered? Sign in to continue to your account.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => { setTab("login"); setMsg(""); setRegistrationSuccess(false); }}
+                      className="mt-5 rounded-full border border-[#8b1e2d] px-8 py-3 text-sm font-bold text-[#8b1e2d] transition hover:bg-[#8b1e2d] hover:text-white"
+                    >
+                      Sign In →
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="mx-auto mt-10 max-w-5xl rounded-2xl border border-[#d6b36d] bg-[#fffdf8] p-5 shadow-sm sm:p-7">
+            <div className="mb-3 flex justify-center">
+              <span className="rounded-full bg-[#8b1e2d] px-5 py-2 text-sm font-bold text-white">திருக்குறள் · 45</span>
+            </div>
+            <p className="text-center font-serif text-lg font-bold leading-8 text-[#8b1e2d] sm:text-xl">
+              அன்பும் அறனும் உடைத்தாயின் இல்வாழ்க்கை பண்பும் பயனும் அது
+            </p>
+            <p className="mt-2 text-center text-sm leading-6 text-[#655454]">
+              “If family life is rooted in love and virtue, that itself is its grace and true fruit.”
+            </p>
+            <p className="mt-2 text-right text-sm font-bold text-[#8b1e2d]">— Tiruvalluvar</p>
+          </section>
+
+          <footer className="mx-auto mt-8 grid max-w-5xl gap-4 border-t border-[#ead9c5] py-6 text-center text-sm font-semibold text-[#8b1e2d] sm:grid-cols-3">
+            <p>✓ Verified Profiles</p>
+            <p>♡ Family Oriented</p>
+            <p>♙ 100% Privacy</p>
+          </footer>
+        </div>
+      </main>
+    );
+  }
+
   if (isAuthenticated && tab !== "wizard") {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#faf7f2] px-4 py-10">
@@ -674,7 +761,7 @@ export default function RegisterPage() {
             <h1 className="font-serif text-xl font-bold leading-tight text-[#302326]">Amirtha Yogam</h1>
             <p className="mt-0.5 text-xs text-[#8b7772]">அமிர்த யோகம் மேட்ரிமோனி</p>
           </div>
-          <button type="button" onClick={() => router.push("/")} aria-label="Close sign in" className="rounded-full p-2 text-[#806d69] transition hover:bg-[#f8f1e9] hover:text-[#8b1e2d]">
+          <button type="button" onClick={() => setTab("landing")} aria-label="Back to user selection" className="rounded-full p-2 text-[#806d69] transition hover:bg-[#f8f1e9] hover:text-[#8b1e2d]">
             <span className="text-2xl leading-none">×</span>
           </button>
         </header>
