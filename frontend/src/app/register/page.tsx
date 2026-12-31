@@ -17,6 +17,8 @@ import {
 
 type Tab = "register" | "login" | "wizard";
 
+const PENDING_PROFILE_KEY = "amirtha_pending_profile_setup";
+
 const COMMUNITY_OPTIONS = [
   "Agamudayar", "Agarwal", "Agnikula Kshatriya", "Ahir", "Arora",
   "Arya Vysya", "Baniya", "Brahmin - Iyer", "Brahmin - Iyengar",
@@ -90,6 +92,8 @@ export default function RegisterPage() {
       const requestedTab = new URLSearchParams(
         window.location.search
       ).get("tab");
+      const pendingProfile = window.localStorage.getItem(PENDING_PROFILE_KEY) === "true";
+      if (active) setOnboardingStarted(pendingProfile);
 
       const token = getAccessToken();
 
@@ -105,9 +109,11 @@ export default function RegisterPage() {
 
         setIsAuthenticated(true);
 
-        // Permit an authenticated user to deliberately open the Profile Wizard.
-        if (requestedTab === "wizard") {
+        // The profile wizard is available only after a successful new registration.
+        if (requestedTab === "wizard" && pendingProfile) {
           setTab("wizard");
+        } else if (requestedTab === "wizard" && !pendingProfile) {
+          router.replace("/dashboard");
         }
       } catch {
         // An invalid or expired session should not block registration/login.
@@ -203,8 +209,11 @@ export default function RegisterPage() {
       });
 
       await socialLogin("google", accessToken);
+      const continueProfileSetup =
+        onboardingStarted || window.localStorage.getItem(PENDING_PROFILE_KEY) === "true";
       setIsAuthenticated(true);
-      router.push(onboardingStarted ? "/register?tab=wizard" : "/dashboard");
+      if (continueProfileSetup) setTab("wizard");
+      router.push(continueProfileSetup ? "/register?tab=wizard" : "/dashboard");
     } catch (err) {
       setMsg(
         err instanceof Error
@@ -284,6 +293,7 @@ export default function RegisterPage() {
         full_name: authForm.full_name.trim(),
         mobile_number: authForm.mobile_number.trim(),
       });
+      window.localStorage.setItem(PENDING_PROFILE_KEY, "true");
       setOnboardingStarted(true);
 
       setRegistrationSuccess(true);
@@ -313,7 +323,11 @@ export default function RegisterPage() {
         authForm.password
       );
 
-      router.push(onboardingStarted ? "/register?tab=wizard" : "/dashboard");
+      const continueProfileSetup =
+        onboardingStarted || window.localStorage.getItem(PENDING_PROFILE_KEY) === "true";
+      setIsAuthenticated(true);
+      if (continueProfileSetup) setTab("wizard");
+      router.push(continueProfileSetup ? "/register?tab=wizard" : "/dashboard");
     } catch (err) {
       setMsg(
         err instanceof Error
@@ -369,6 +383,8 @@ export default function RegisterPage() {
         await uploadProfilePhotos(selectedPhotos);
       }
 
+      window.localStorage.removeItem(PENDING_PROFILE_KEY);
+      setOnboardingStarted(false);
       setMsg(
         `Profile ${res.profile_code} submitted (${res.status})! Photos are awaiting admin approval.`
       );
@@ -1030,7 +1046,7 @@ export default function RegisterPage() {
         )}
 
         {/* Profile Wizard */}
-        {tab === "wizard" && (
+        {tab === "wizard" && isAuthenticated && onboardingStarted && (
           <section className="luxury-card card-entrance rounded-b-[1.5rem] border-t-0 p-6 sm:p-8">
             <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1483,7 +1499,7 @@ export default function RegisterPage() {
         )}
 
         {/* Footer */}
-        {tab === "wizard" && <footer className="mt-8 text-center">
+        {tab === "wizard" && isAuthenticated && onboardingStarted && <footer className="mt-8 text-center">
           <div className="mx-auto mb-4 h-px w-24 bg-gradient-to-r from-transparent via-[#d9b56d]/50 to-transparent" />
           <p className="text-xs tracking-wide text-white/35">
             AMIRTHA YOGAM MATRIMONY · A JOURNEY TOGETHER
