@@ -1,6 +1,7 @@
 
 import io
 import uuid
+from datetime import date
 
 import cloudinary
 import cloudinary.uploader
@@ -15,6 +16,10 @@ from PIL import (
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+
+from .astrology import calculate_vedic_birth_details
 
 from rest_framework import permissions, status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -37,6 +42,47 @@ from .models import (
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_PHOTOS_PER_PROFILE = 5
 ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
+
+
+# =====================================================
+# DATE OF BIRTH AND AGE
+# =====================================================
+
+def calculate_age(dob):
+    """Calculate completed years from date of birth."""
+    today = timezone.localdate()
+
+    return (
+        today.year
+        - dob.year
+        - ((today.month, today.day) < (dob.month, dob.day))
+    )
+
+
+def validate_date_of_birth(value):
+    if not value:
+        return None
+
+    dob = parse_date(str(value))
+
+    if not dob:
+        raise ValueError(
+            "Enter a valid Date of Birth in YYYY-MM-DD format."
+        )
+
+    if dob > timezone.localdate():
+        raise ValueError(
+            "Date of Birth cannot be in the future."
+        )
+
+    age = calculate_age(dob)
+
+    if age < 18 or age > 100:
+        raise ValueError(
+            "Profile registration is allowed only for ages 18 to 100."
+        )
+
+    return dob
 
 
 # =====================================================
@@ -93,6 +139,10 @@ def serialize_profile_summary(profile, include_pending=False):
         "profile_code": profile.profile_code,
         "display_name": profile.display_name,
         "gender": profile.gender,
+        "date_of_birth": (
+            profile.date_of_birth.isoformat()
+            if profile.date_of_birth else None
+        ),
         "age": profile.age,
         "height_cm": profile.height_cm,
         "marital_status": profile.marital_status,
@@ -156,6 +206,12 @@ def serialize_profile_full(profile, include_pending=False):
         ),
         "lagnam": horoscope.lagnam if horoscope else "",
         "gothram": horoscope.gothram if horoscope else "",
+        "birth_time": (
+            horoscope.birth_time if horoscope else ""
+        ),
+        "birth_place": (
+            horoscope.birth_place if horoscope else ""
+        ),
         "preferred_location": (
             preferences.preferred_location if preferences else ""
         ),
@@ -341,7 +397,6 @@ class ProfilePhotoUploadView(APIView):
             )
 
         if len(uploads) > MAX_PHOTOS_PER_PROFILE:
-
             return Response(
                 {
                     "detail": (
@@ -355,7 +410,6 @@ class ProfilePhotoUploadView(APIView):
         current_count = profile.photos.count()
 
         if current_count + len(uploads) > MAX_PHOTOS_PER_PROFILE:
-
             return Response(
                 {
                     "detail": (
@@ -373,7 +427,6 @@ class ProfilePhotoUploadView(APIView):
             and config.api_key
             and config.api_secret
         ):
-
             return Response(
                 {
                     "detail": (
@@ -391,9 +444,7 @@ class ProfilePhotoUploadView(APIView):
 
             for uploaded in uploads:
 
-                processed = make_watermarked_jpeg(
-                    uploaded
-                )
+                processed = make_watermarked_jpeg(uploaded)
 
                 result = cloudinary.uploader.upload(
                     processed,
@@ -573,14 +624,34 @@ class ProfileListCreateView(APIView):
             else f"AY-{uuid.uuid4().hex[:6].upper()}"
         )
 
+        # -------------------------------------------------
+        # DATE OF BIRTH AND AGE
+        # -------------------------------------------------
+
+        dob_value = data.get("date_of_birth")
+
         try:
 
-            age = int(
-                data.get(
-                    "age",
-                    existing.age if existing else 26,
+            if dob_value:
+                date_of_birth = validate_date_of_birth(
+                    dob_value
                 )
-            )
+
+                age = calculate_age(date_of_birth)
+
+            elif existing and existing.date_of_birth:
+                date_of_birth = existing.date_of_birth
+                age = calculate_age(date_of_birth)
+
+            else:
+                date_of_birth = None
+
+                age = int(
+                    data.get(
+                        "age",
+                        existing.age if existing else 26,
+                    )
+                )
 
             height_cm = int(
                 data.get(
@@ -589,14 +660,10 @@ class ProfileListCreateView(APIView):
                 )
             )
 
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as exc:
 
             return Response(
-                {
-                    "detail": (
-                        "Age and height must be valid numbers."
-                    )
-                },
+                {"detail": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -606,7 +673,6 @@ class ProfileListCreateView(APIView):
             or height_cm < 100
             or height_cm > 250
         ):
-
             return Response(
                 {
                     "detail": (
@@ -615,6 +681,42 @@ class ProfileListCreateView(APIView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        # -------------------------------------------------
+        # AUTOMATIC VEDIC RASI / NAKSHATRA / LAGNAM
+        # -------------------------------------------------
+
+        birth_time_value = str(data.get("birth_time") or "").strip()
+        birth_place_value = str(data.get("birth_place") or "").strip()
+
+        calculated_astrology = {}
+        if date_of_birth and birth_time_value and birth_place_value:
+            try:
+                calculated_astrology = calculate_vedic_birth_details(
+                    date_of_birth=date_of_birth,
+                    birth_time=birth_time_value,
+                    birth_place=birth_place_value,
+                )
+            except ValueError as exc:
+                return Response(
+                    {"detail": str(exc)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            except Exception:
+                return Response(
+                    {
+                        "detail": (
+                            "We could not calculate the horoscope for the "
+                            "birth details provided. Check the birth time "
+                            "and birthplace, then try again."
+                        )
+                    },
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+
+        # -------------------------------------------------
+        # MAIN PROFILE
+        # -------------------------------------------------
 
         defaults = {
 
@@ -635,6 +737,8 @@ class ProfileListCreateView(APIView):
                 existing.gender if existing
                 else request.user.gender or "Bride",
             ),
+
+            "date_of_birth": date_of_birth,
 
             "age": age,
             "height_cm": height_cm,
@@ -680,12 +784,16 @@ class ProfileListCreateView(APIView):
 
         else:
 
-            # Never reset an existing approval status.
+            # Preserve the existing approval status.
             for field, value in defaults.items():
                 setattr(existing, field, value)
 
             existing.save()
             profile = existing
+
+        # -------------------------------------------------
+        # USER ACCOUNT DETAILS
+        # -------------------------------------------------
 
         request.user.first_name = profile.display_name
         request.user.gender = profile.gender
@@ -698,6 +806,10 @@ class ProfileListCreateView(APIView):
                 "marital_status",
             ]
         )
+
+        # -------------------------------------------------
+        # EDUCATION
+        # -------------------------------------------------
 
         EducationDetails.objects.update_or_create(
             profile=profile,
@@ -713,6 +825,10 @@ class ProfileListCreateView(APIView):
             },
         )
 
+        # -------------------------------------------------
+        # CAREER
+        # -------------------------------------------------
+
         CareerDetails.objects.update_or_create(
             profile=profile,
             defaults={
@@ -721,6 +837,10 @@ class ProfileListCreateView(APIView):
                 "work_location": data.get("work_location", ""),
             },
         )
+
+        # -------------------------------------------------
+        # FAMILY
+        # -------------------------------------------------
 
         FamilyDetails.objects.update_or_create(
             profile=profile,
@@ -733,15 +853,25 @@ class ProfileListCreateView(APIView):
             },
         )
 
+        # -------------------------------------------------
+        # HOROSCOPE AND BIRTH DETAILS
+        # -------------------------------------------------
+
         HoroscopeDetails.objects.update_or_create(
             profile=profile,
             defaults={
-                "rasi": data.get("rasi", ""),
-                "nakshatra": data.get("nakshatra", ""),
-                "lagnam": data.get("lagnam", ""),
+                "rasi": calculated_astrology.get("rasi") or data.get("rasi", ""),
+                "nakshatra": calculated_astrology.get("nakshatra") or data.get("nakshatra", ""),
+                "lagnam": calculated_astrology.get("lagnam") or data.get("lagnam", ""),
                 "gothram": data.get("gothram", ""),
+                "birth_time": birth_time_value,
+                "birth_place": birth_place_value,
             },
         )
+
+        # -------------------------------------------------
+        # PARTNER PREFERENCES
+        # -------------------------------------------------
 
         PartnerPreferences.objects.update_or_create(
             profile=profile,
@@ -762,6 +892,14 @@ class ProfileListCreateView(APIView):
                 "profile_code": profile.profile_code,
                 "status": profile.status,
                 "created": is_new,
+                "date_of_birth": (
+                    profile.date_of_birth.isoformat()
+                    if profile.date_of_birth else None
+                ),
+                "age": profile.age,
+                "rasi": profile.horoscope.rasi if hasattr(profile, "horoscope") else "",
+                "nakshatra": profile.horoscope.nakshatra if hasattr(profile, "horoscope") else "",
+                "lagnam": profile.horoscope.lagnam if hasattr(profile, "horoscope") else "",
             },
             status=(
                 status.HTTP_201_CREATED
@@ -811,7 +949,7 @@ class MyProfileView(APIView):
 
 
 # =====================================================
-# PROFILE DETAIL AND SUBSCRIPTION UNLOCK
+# PROFILE DETAIL AND FREE ACCESS
 # =====================================================
 
 class ProfileDetailUnlockView(APIView):
