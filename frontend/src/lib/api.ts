@@ -4,7 +4,7 @@ const API_BASE =
   (typeof window !== "undefined" &&
   (window.location.hostname === "amirthayogam.com" ||
     window.location.hostname === "www.amirthayogam.com")
-    ? "https://api.amirthayogam.com/api"
+    ? "https://amirtha-yogam-9fd7eb36b014.herokuapp.com/api"
     : "http://127.0.0.1:8000/api");
 
 export function getAccessToken(): string | null {
@@ -28,6 +28,25 @@ export function logoutUser() {
   clearTokens();
 }
 
+async function readJsonResponse<T>(res: Response): Promise<T> {
+  const text = await res.text();
+
+  if (!text) {
+    throw new Error(`The API returned an empty response (${res.status}).`);
+  }
+
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    if (/^\\s*<!doctype html|^\\s*<html/i.test(text)) {
+      throw new Error(
+        `The API URL returned an HTML page instead of JSON (${res.status}). Check the backend deployment URL and API routing.`
+      );
+    }
+    throw new Error(`The API returned an invalid response (${res.status}).`);
+  }
+}
+
 async function tryRefreshToken(): Promise<string | null> {
   if (typeof window === "undefined") return null;
 
@@ -46,13 +65,15 @@ async function tryRefreshToken(): Promise<string | null> {
       return null;
     }
 
-    const data = (await res.json()) as { access?: string };
+    const data = await readJsonResponse<{ access?: string }>(res);
 
     if (data.access) {
       setTokens(data.access);
       return data.access;
     }
-  } catch {}
+  } catch {
+    return null;
+  }
 
   return null;
 }
@@ -91,15 +112,19 @@ export async function apiRequest<T>(
     try {
       const parsed = JSON.parse(text);
       msg = parsed.detail || parsed.error || text;
-    } catch {}
+    } catch {
+      // Keep original response text.
+    }
 
     throw new Error(msg || `Request failed (${res.status})`);
   }
 
-  return res.json();
+  return readJsonResponse<T>(res);
 }
 
-// Authentication
+// =====================================================
+// AUTHENTICATION
+// =====================================================
 
 export async function registerUser(
   payload: Record<string, unknown>
@@ -117,17 +142,19 @@ export async function registerUser(
     try {
       const parsed = JSON.parse(text);
       message = parsed.detail || parsed.error || text;
-    } catch {}
+    } catch {
+      // Keep original response text.
+    }
 
     throw new Error(message || `Registration failed (${res.status})`);
   }
 
-  return res.json() as Promise<{
+  return readJsonResponse<{
     id: number;
     email: string;
     otp_sent: boolean;
     detail: string;
-  }>;
+  }>(res);
 }
 
 export async function loginUser(email: string, password: string) {
@@ -152,6 +179,8 @@ export async function getMe() {
     gender: string;
     is_mobile_verified: boolean;
     is_staff: boolean;
+    is_suspended?: boolean;
+    is_email_verified?: boolean;
     id_verification_status?: string;
   }>("/auth/me/");
 }
@@ -170,7 +199,13 @@ export async function socialLogin(
     }),
   });
 
-  const data = await res.json();
+  const data = await readJsonResponse<{
+    access?: string;
+    refresh?: string;
+    detail?: string;
+    error?: string;
+    non_field_errors?: string[];
+  }>(res);
 
   if (!res.ok) {
     const message =
@@ -192,18 +227,22 @@ export async function socialLogin(
   return data;
 }
 
-// Profile interfaces
+// =====================================================
+// PROFILE INTERFACES
+// =====================================================
 
 export interface ProfilePhoto {
   id: number;
   image_url: string;
   is_primary: boolean;
+  moderation_status?: string;
 }
 
 export interface ProfileSummary {
   profile_code: string;
   display_name: string;
   gender: string;
+  date_of_birth: string | null;
   age: number;
   height_cm: number;
   marital_status: string;
@@ -232,11 +271,15 @@ export interface ProfileFull extends ProfileSummary {
   nakshatra: string;
   lagnam: string;
   gothram: string;
+  birth_time: string;
+  birth_place: string;
   preferred_location: string;
   expectations: string;
 }
 
-// Profile listing and management
+// =====================================================
+// PROFILE LISTING AND MANAGEMENT
+// =====================================================
 
 export async function listProfiles(
   params: Record<string, string> = {}
@@ -255,13 +298,18 @@ export async function createOrUpdateProfile(
   return apiRequest<{
     profile_code: string;
     status: string;
+    created?: boolean;
+    date_of_birth?: string | null;
+    age?: number;
   }>("/profiles/", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-// Upload profile photos
+// =====================================================
+// PROFILE PHOTO UPLOAD
+// =====================================================
 
 export async function uploadProfilePhotos(files: File[]) {
   if (!files.length) {
@@ -305,7 +353,9 @@ export async function uploadProfilePhotos(files: File[]) {
     try {
       const parsed = JSON.parse(text);
       message = parsed.detail || parsed.error || text;
-    } catch {}
+    } catch {
+      // Keep original response text.
+    }
 
     throw new Error(message || "Photo upload failed.");
   }
@@ -320,10 +370,14 @@ export async function getMyProfile() {
 }
 
 export async function unlockProfile(profileCode: string) {
-  return apiRequest<ProfileFull>(`/profiles/${profileCode}/`);
+  return apiRequest<ProfileFull & {
+    remaining_views?: number | null;
+  }>(`/profiles/${profileCode}/`);
 }
 
-// ID document verification
+// =====================================================
+// ID DOCUMENT VERIFICATION
+// =====================================================
 
 export interface IDDocumentStatus {
   uploaded: boolean;
@@ -396,7 +450,9 @@ export async function uploadIDDocument(
     try {
       const parsed = JSON.parse(text);
       message = parsed.detail || parsed.error || text;
-    } catch {}
+    } catch {
+      // Keep original response text.
+    }
 
     throw new Error(message || "ID document upload failed.");
   }
@@ -408,7 +464,9 @@ export async function uploadIDDocument(
   }>;
 }
 
-// Matchmaking
+// =====================================================
+// MATCHMAKING
+// =====================================================
 
 export async function expressInterest(profileCode: string) {
   return apiRequest<{
@@ -462,7 +520,9 @@ export async function toggleShortlist(profileCode: string) {
   });
 }
 
-// Subscriptions and historical payments
+// =====================================================
+// SUBSCRIPTIONS AND HISTORICAL PAYMENTS
+// =====================================================
 
 export async function listPlans() {
   return apiRequest<{
@@ -482,7 +542,7 @@ export async function getMySubscription() {
     plan_name: string;
     total_quota: number;
     views_used: number;
-    remaining_views: number;
+    remaining_views: number | null;
     expires_at: string | null;
     unlocked_profile_codes: string[];
     payments: Array<{
@@ -495,6 +555,9 @@ export async function getMySubscription() {
     }>;
   }>("/subscriptions/me/");
 }
+
+// Retained for compatibility with historical payment records.
+// New paid membership purchases are disabled by the backend.
 
 export async function createSubscriptionOrder(planId: number) {
   return apiRequest<{
@@ -518,15 +581,17 @@ export async function verifySubscriptionPayment(payload: {
   return apiRequest<{
     status: string;
     plan_name: string;
-    remaining_views: number;
-    expires_at: string;
+    remaining_views: number | null;
+    expires_at: string | null;
   }>("/subscriptions/verify-payment/", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-// Admin
+// =====================================================
+// ADMIN
+// =====================================================
 
 export async function adminListProfiles(status?: string) {
   const qs = status
@@ -556,7 +621,9 @@ export async function adminRejectProfile(profileCode: string) {
   });
 }
 
-// Admin audit logs
+// =====================================================
+// ADMIN AUDIT LOGS
+// =====================================================
 
 export async function adminAuditLogs() {
   return apiRequest<{
@@ -569,7 +636,9 @@ export async function adminAuditLogs() {
   }>("/admin/audit-logs/");
 }
 
-// Public enquiry submission
+// =====================================================
+// PUBLIC ENQUIRY SUBMISSION
+// =====================================================
 
 export async function submitEnquiry(payload: {
   name: string;
@@ -583,7 +652,9 @@ export async function submitEnquiry(payload: {
   });
 }
 
-// Admin enquiry management
+// =====================================================
+// ADMIN ENQUIRY MANAGEMENT
+// =====================================================
 
 export interface AdminEnquiryItem {
   id: number;
